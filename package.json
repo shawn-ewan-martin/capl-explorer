@@ -1,0 +1,473 @@
+{
+  "name": "caplexplorer",
+  "displayName": "%extension.name%",
+  "description": "%extension.description%",
+  "version": "1.3.0",
+  "publisher": "shawn-martin",
+  "author": "Shawn Martin",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shawn-ewan-martin/capl-explorer"
+  },
+  "homepage": "https://github.com/shawn-ewan-martin/capl-explorer",
+  "bugs": {
+    "url": "https://github.com/shawn-ewan-martin/capl-explorer/issues"
+  },
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.75.0",
+    "node": ">=22"
+  },
+  "files": [
+    "out/**/*.js",
+    "media/**",
+    "README.md",
+    "README.zh-CN.md",
+    "README.de.md",
+    "package.nls*.json",
+    "l10n/*.json",
+    "CHANGELOG.md",
+    "LICENSE*"
+  ],
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "capl",
+    "canoe",
+    "vector",
+    "automotive",
+    "can",
+    "cin",
+    "outline",
+    "symbol tree",
+    "code navigation",
+    "go to definition",
+    "references"
+  ],
+  "activationEvents": [
+    "onCommand:caplexplorer.markAll",
+    "onCommand:caplexplorer.clear",
+    "onCommand:caplexplorer.settings",
+    "onCommand:caplexplorer.gotoDefinition",
+    "onCommand:caplexplorer.findAllReferences",
+    "workspaceContains:**/*.[cC][aA][nN]",
+    "workspaceContains:**/*.[cC][iI][nN]",
+    "onView:caplexplorer.outline",
+    "onView:caplexplorer.references"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "colors": [
+      {
+        "id": "caplexplorer.color.includes",
+        "description": "%color.includes.description%",
+        "defaults": {
+          "dark": "#29B6F6",
+          "light": "#29B6F6"
+        }
+      },
+      {
+        "id": "caplexplorer.color.variables",
+        "description": "%color.variables.description%",
+        "defaults": {
+          "dark": "#00C853",
+          "light": "#00C853"
+        }
+      },
+      {
+        "id": "caplexplorer.color.system",
+        "description": "%color.system.description%",
+        "defaults": {
+          "dark": "#7E57C2",
+          "light": "#7E57C2"
+        }
+      },
+      {
+        "id": "caplexplorer.color.valueObjects",
+        "description": "%color.valueObjects.description%",
+        "defaults": {
+          "dark": "#00A6A6",
+          "light": "#00A6A6"
+        }
+      },
+      {
+        "id": "caplexplorer.color.can",
+        "description": "%color.can.description%",
+        "defaults": {
+          "dark": "#43A047",
+          "light": "#43A047"
+        }
+      },
+      {
+        "id": "caplexplorer.color.diagnostics",
+        "description": "%color.diagnostics.description%",
+        "defaults": {
+          "dark": "#42A5F5",
+          "light": "#42A5F5"
+        }
+      },
+      {
+        "id": "caplexplorer.color.mapWindow",
+        "description": "%color.mapWindow.description%",
+        "defaults": {
+          "dark": "#5C6BC0",
+          "light": "#5C6BC0"
+        }
+      },
+      {
+        "id": "caplexplorer.color.testSupport",
+        "description": "%color.testSupport.description%",
+        "defaults": {
+          "dark": "#D500F9",
+          "light": "#D500F9"
+        }
+      },
+      {
+        "id": "caplexplorer.color.functions",
+        "description": "%color.functions.description%",
+        "defaults": {
+          "dark": "#1E88E5",
+          "light": "#1E88E5"
+        }
+      },
+      {
+        "id": "caplexplorer.color.testFunctions",
+        "description": "%color.testFunctions.description%",
+        "defaults": {
+          "dark": "#CE93D8",
+          "light": "#CE93D8"
+        }
+      },
+      {
+        "id": "caplexplorer.color.testCases",
+        "description": "%color.testCases.description%",
+        "defaults": {
+          "dark": "#00ACC1",
+          "light": "#00ACC1"
+        }
+      },
+      {
+        "id": "caplexplorer.color.testControl",
+        "description": "%color.testControl.description%",
+        "defaults": {
+          "dark": "#78909C",
+          "light": "#78909C"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "caplexplorer.openInclude",
+        "title": "%command.openInclude%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.markAll",
+        "title": "%command.markAll%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.clear",
+        "title": "%command.clear%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.refresh",
+        "title": "%command.refresh%",
+        "category": "%view.explorer%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "caplexplorer.settings",
+        "title": "%command.settings%",
+        "category": "%view.explorer%",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "caplexplorer.toggleAuto",
+        "title": "%command.toggleAuto%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.expandAll",
+        "title": "%command.expandAll%",
+        "category": "%view.explorer%",
+        "icon": "$(expand-all)"
+      },
+      {
+        "command": "caplexplorer.collapseAll",
+        "title": "%command.collapseAll%",
+        "category": "%view.explorer%",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "caplexplorer.toggleGroups",
+        "title": "%command.toggleGroups%",
+        "category": "%view.explorer%",
+        "icon": "$(folder)"
+      },
+      {
+        "command": "caplexplorer.toggleGroupsCollapsed",
+        "title": "%command.toggleGroupsCollapsed%",
+        "category": "%view.explorer%",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "caplexplorer.search",
+        "title": "%command.search%",
+        "category": "%view.explorer%",
+        "icon": "$(search)"
+      },
+      {
+        "command": "caplexplorer.goto",
+        "title": "%command.goto%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.gotoDefinition",
+        "title": "%command.gotoDefinition%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.findAllReferences",
+        "title": "%command.findAllReferences%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.cancelReferenceSearch",
+        "title": "%command.cancelReferenceSearch%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.openReference",
+        "title": "%command.openReference%",
+        "category": "%view.explorer%"
+      },
+      {
+        "command": "caplexplorer.clearReferences",
+        "title": "%command.clearReferences%",
+        "category": "%view.explorer%",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "caplexplorer.refreshReferences",
+        "title": "%command.refreshReferences%",
+        "category": "%view.explorer%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "caplexplorer.showOutput",
+        "title": "%command.showOutput%",
+        "category": "%view.explorer%"
+      }
+    ],
+    "configuration": {
+      "title": "%view.explorer%",
+      "properties": {
+        "caplexplorer.showSymbolMarkers": {
+          "type": "boolean",
+          "default": true,
+          "description": "%showSymbolMarkers.description%"
+        },
+        "caplexplorer.showLineNumber": {
+          "type": "boolean",
+          "default": true,
+          "description": "%showLineNumber.description%"
+        },
+        "caplexplorer.showDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "%showDiagnostics.description%"
+        },
+        "caplexplorer.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "%autoRefresh.description%"
+        },
+        "caplexplorer.refreshDebounceMs": {
+          "type": "number",
+          "default": 600,
+          "minimum": 0,
+          "description": "%refreshDebounceMs.description%"
+        },
+        "caplexplorer.syncTreeWithCursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "%syncTreeWithCursor.description%"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "caplexplorer-container",
+          "title": "%view.explorer%",
+          "icon": "media/activitybar.svg"
+        }
+      ],
+      "panel": [
+        {
+          "id": "caplexplorer-references-container",
+          "title": "%view.references%",
+          "icon": "media/reference-activitybar.svg"
+        }
+      ]
+    },
+    "views": {
+      "caplexplorer-container": [
+        {
+          "id": "caplexplorer.outline",
+          "name": "%view.explorer%"
+        }
+      ],
+      "caplexplorer-references-container": [
+        {
+          "id": "caplexplorer.references",
+          "name": "%view.references%"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "caplexplorer.refreshReferences",
+          "when": "view == caplexplorer.references",
+          "group": "navigation@1"
+        },
+        {
+          "command": "caplexplorer.search",
+          "when": "view == caplexplorer.outline",
+          "group": "navigation@0"
+        },
+        {
+          "command": "caplexplorer.refresh",
+          "when": "view == caplexplorer.outline",
+          "group": "navigation@1"
+        },
+        {
+          "command": "caplexplorer.settings",
+          "when": "view == caplexplorer.outline",
+          "group": "navigation@2"
+        },
+        {
+          "command": "caplexplorer.expandAll",
+          "when": "view == caplexplorer.outline && !caplexplorer.expanded",
+          "group": "navigation@3"
+        },
+        {
+          "command": "caplexplorer.collapseAll",
+          "when": "view == caplexplorer.outline && caplexplorer.expanded",
+          "group": "navigation@3"
+        },
+        {
+          "command": "caplexplorer.clearReferences",
+          "when": "view == caplexplorer.references",
+          "group": "navigation@0"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "caplexplorer.openInclude",
+          "when": "viewItem == caplexplorer.includeItem",
+          "group": "navigation"
+        },
+        {
+          "command": "caplexplorer.toggleGroups",
+          "when": "viewItem == caplexplorer.categoryGroupsCollapsed",
+          "group": "inline"
+        },
+        {
+          "command": "caplexplorer.toggleGroupsCollapsed",
+          "when": "viewItem == caplexplorer.categoryGroupsExpanded",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "caplexplorer.gotoDefinition",
+          "when": "resourceExtname =~ /\\.[cC][aAiI][nN]$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "caplexplorer.findAllReferences",
+          "when": "resourceExtname =~ /\\.[cC][aAiI][nN]$/",
+          "group": "navigation@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "caplexplorer.openInclude",
+          "when": "false"
+        },
+        {
+          "command": "caplexplorer.toggleGroups",
+          "when": "false"
+        },
+        {
+          "command": "caplexplorer.goto",
+          "when": "false"
+        },
+        {
+          "command": "caplexplorer.toggleGroupsCollapsed",
+          "when": "false"
+        },
+        {
+          "command": "caplexplorer.openReference",
+          "when": "false"
+        },
+        {
+          "command": "caplexplorer.cancelReferenceSearch",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "caplexplorer.markAll",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      },
+      {
+        "command": "caplexplorer.toggleAuto",
+        "key": "ctrl+alt+a",
+        "mac": "cmd+alt+a"
+      },
+      {
+        "command": "caplexplorer.settings",
+        "key": "ctrl+alt+,",
+        "mac": "cmd+alt+,"
+      },
+      {
+        "command": "caplexplorer.gotoDefinition",
+        "key": "f12",
+        "when": "editorTextFocus && resourceExtname =~ /\\.[cC][aAiI][nN]$/"
+      },
+      {
+        "command": "caplexplorer.findAllReferences",
+        "key": "shift+alt+f12",
+        "when": "editorTextFocus && resourceExtname =~ /\\.[cC][aAiI][nN]$/"
+      },
+      {
+        "command": "caplexplorer.cancelReferenceSearch",
+        "key": "escape",
+        "when": "caplexplorer.referenceSearchRunning || caplexplorer.definitionSearchRunning"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "test": "npm run compile && node test/manifest-regression.js && node test/localization.js && node test/parser-smoke.js",
+    "watch": "tsc -watch -p ./",
+    "package": "node scripts/package.js"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "@types/node": "^18.0.0",
+    "typescript": "^5.0.0",
+    "@vscode/vsce": "^2.0.0"
+  },
+  "l10n": "./l10n"
+}

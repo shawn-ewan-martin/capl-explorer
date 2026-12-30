@@ -1,0 +1,10 @@
+variables
+{
+  const word kHelperScale = 10;
+}
+
+/// <Helper>
+long helperAdjust(long rawValue)
+{
+  return rawValue + kHelperScale;
+}

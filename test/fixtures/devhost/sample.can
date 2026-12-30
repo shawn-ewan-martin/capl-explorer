@@ -1,0 +1,57 @@
+includes
+{
+  #include "common_helper.cin"
+}
+
+variables
+{
+  struct SampleFrame
+  {
+    dword id;
+    byte dlc;
+  };
+
+  enum SampleState
+  {
+    StateIdle = 0,
+    StateRunning = 1
+  };
+
+  const word kMaxRetryCount = 3;
+  int sampleValue = 0;
+}
+
+on start
+{
+  sampleValue = kMaxRetryCount;
+}
+
+on message SampleMessage
+{
+  sampleFunction();
+}
+
+/// <Demo>
+void sampleFunction()
+{
+  sampleValue = helperAdjust(sampleValue);
+}
+
+/// <Other>
+testfunction sampleTest()
+{
+  sampleFunction();
+}
+
+/// <Other>
+testcase sampleCase()
+{
+  sampleTest();
+}
+
+/*
+void disabledSampleFunction()
+{
+  sampleValue = 0;
+}
+*/
