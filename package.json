@@ -459,7 +459,7 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "test": "npm run compile && node test/manifest-regression.js && node test/localization.js && node test/parser-smoke.js",
+    "test": "npm run compile && node test/manifest-regression.js && node test/localization.js && node test/parser-smoke.js && node test/check-changelog.js",
     "watch": "tsc -watch -p ./",
     "package": "node scripts/package.js"
   },

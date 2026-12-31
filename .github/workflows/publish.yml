@@ -24,13 +24,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - name: Verify version matches tag or input
+      - name: Verify release commit is reachable from main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Release commit $(git rev-parse HEAD) is not an ancestor of origin/main. Merge changes into main via PR before tagging or publishing."
+            exit 1
+          fi
+          echo "Verified release commit $(git rev-parse --short HEAD) is on main."
+
+      - name: Verify version and CHANGELOG
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
@@ -52,7 +63,8 @@ jobs:
               exit 1
             fi
           fi
-          echo "Verified release version: ${PKG_VERSION}"
+          node scripts/check-changelog.js --release
+          echo "Verified release version and CHANGELOG: ${PKG_VERSION}"
 
       - run: npm ci
       - run: npm test
