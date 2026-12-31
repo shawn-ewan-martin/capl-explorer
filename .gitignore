@@ -1,7 +1,9 @@
 /*
 !/.gitignore
+!/AGENTS.md
 !/.github/
 /.github/*
+!/.github/pull_request_template.md
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/ci.yml
@@ -22,6 +24,7 @@
 !/scripts/
 /scripts/*
 !/scripts/package.js
+!/scripts/check-changelog.js
 !/test/
 
 /node_modules/
