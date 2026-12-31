@@ -12,8 +12,10 @@ const PACKAGE_JSON_FILE = "package.json";
 const VERSION_HEADING_RE =
   /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) - (\d{4}-\d{2}-\d{2})$/;
 const UNRELEASED_HEADING_RE = /^## Unreleased$/;
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+const LIST_ITEM_RE = /^\s*[-*+]\s+/;
 
-// Narrow, high-confidence internal/process phrases that must never appear in user-facing CHANGELOG entries.
+// Narrow, high-confidence internal/process phrases that must never appear in user-facing CHANGELOG visible text.
 const HARD_INTERNAL_PATTERNS = [
   {
     label: "OIDC / Trusted Publishing",
@@ -46,7 +48,7 @@ const HARD_INTERNAL_PATTERNS = [
   {
     label: "internal test infrastructure",
     pattern:
-      /\b(?:regression|unit)\s+tests?\b|\btest\s+(?:suite|harness|infrastructure)\b/i,
+      /\b(?:regression|unit)\s+tests?\b|\btest\s+(?:harness|infrastructure)\b/i,
   },
 ];
 
@@ -73,7 +75,7 @@ const SOFT_INTERNAL_PATTERNS = [
 // CAPL domain terms protected from broad soft-warning matches (e.g. testcase, testfunction, .cin).
 const CAPL_PROTECTED_TERMS = [
   /\bcaplexplorer\.[a-zA-Z0-9._-]+\b/gi,
-  /\btest\s+(?:case|cases|function|functions|control|support|module|modules)\b/gi,
+  /\btest\s+(?:case|cases|function|functions|control|support|module|modules|suite|suites)\b/gi,
   /\btest(?:case|cases|function|functions|control|support)s?\b/gi,
   /\.cin\b/gi,
 ];
@@ -92,13 +94,24 @@ function isValidCalendarDate(dateStr) {
   );
 }
 
-function normalizeEntryLine(line) {
-  return line
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+function stripMarkdownLinkTargets(text) {
+  return text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+}
+
+function normalizeEntryText(text) {
+  return stripMarkdownLinkTargets(text)
     .replace(/^\s*[-*+]\s+/, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+function toVisibleText(text) {
+  return stripMarkdownLinkTargets(text)
+    .replace(/^\s*[-*+]\s+/, "")
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function maskCaplDomainTerms(text) {
@@ -112,16 +125,93 @@ function maskCaplDomainTerms(text) {
 function parseChangelog(content) {
   const lines = content.split(/\r?\n/);
   const sections = [];
+  const preambleEntries = [];
   const errors = [];
   const seenVersions = new Set();
+
   let currentSection = null;
+  let activeEntry = null;
+  let fenceChar = null;
+  let fenceLen = 0;
+
+  function flushEntry() {
+    if (!activeEntry) return;
+    const combined = activeEntry.lines.join(" ");
+    const visible = toVisibleText(combined);
+    const entryObj = {
+      line: activeEntry.line,
+      text: visible,
+      normalized: normalizeEntryText(combined),
+    };
+    if (entryObj.normalized.length > 0) {
+      if (activeEntry.section) {
+        activeEntry.section.entries.push(entryObj);
+      } else {
+        preambleEntries.push(entryObj);
+      }
+    }
+    activeEntry = null;
+  }
 
   for (let i = 0; i < lines.length; i++) {
     const lineNum = i + 1;
     const rawLine = lines[i];
     const trimmed = rawLine.trim();
 
-    if (/^##\s+/.test(trimmed) || trimmed === "##") {
+    // Handle fenced code blocks so headings inside ``` or ~~~ are never treated as release sections.
+    const fenceMatch = FENCE_RE.exec(rawLine);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const ch = marker[0];
+      const len = marker.length;
+      if (fenceChar === null) {
+        flushEntry();
+        fenceChar = ch;
+        fenceLen = len;
+        continue;
+      } else if (
+        ch === fenceChar &&
+        len >= fenceLen &&
+        trimmed.slice(len).trim().length === 0
+      ) {
+        fenceChar = null;
+        fenceLen = 0;
+        continue;
+      }
+    }
+
+    if (fenceChar !== null) {
+      // Code block content is still visible text in CHANGELOG.md; record it as an entry so forbidden phrases cannot hide in code fences.
+      if (trimmed.length > 0) {
+        const entryObj = {
+          line: lineNum,
+          text: trimmed,
+          normalized: normalizeEntryText(trimmed),
+        };
+        if (currentSection) {
+          currentSection.entries.push(entryObj);
+        } else {
+          preambleEntries.push(entryObj);
+        }
+      }
+      continue;
+    }
+
+    if (trimmed.length === 0) {
+      flushEntry();
+      continue;
+    }
+
+    // Level-1 heading (# Changelog) is allowed as document title; flush any pending entry.
+    if (/^#\s+/.test(trimmed) || trimmed === "#") {
+      flushEntry();
+      continue;
+    }
+
+    // Level-2 heading (## ...) starts a version section.
+    if (/^##(?:\s+|$)/.test(trimmed)) {
+      flushEntry();
+
       if (UNRELEASED_HEADING_RE.test(trimmed)) {
         if (seenVersions.has("Unreleased")) {
           errors.push({
@@ -183,16 +273,47 @@ function parseChangelog(content) {
       continue;
     }
 
-    if (currentSection && trimmed.length > 0 && !/^#/.test(trimmed)) {
-      currentSection.entries.push({
+    // Level-3+ subheadings (### ...) are visible text and must be checked as standalone entries.
+    if (/^#{3,6}\s+/.test(trimmed)) {
+      flushEntry();
+      const entryObj = {
         line: lineNum,
-        text: rawLine,
-        normalized: normalizeEntryLine(rawLine),
-      });
+        text: toVisibleText(trimmed),
+        normalized: normalizeEntryText(toVisibleText(trimmed)),
+      };
+      if (currentSection) {
+        currentSection.entries.push(entryObj);
+      } else {
+        preambleEntries.push(entryObj);
+      }
+      continue;
+    }
+
+    // List item starts a new logical entry; continuation lines append to the active entry.
+    if (LIST_ITEM_RE.test(rawLine)) {
+      flushEntry();
+      activeEntry = {
+        line: lineNum,
+        section: currentSection,
+        lines: [rawLine],
+      };
+    } else if (activeEntry) {
+      activeEntry.lines.push(rawLine);
+    } else {
+      activeEntry = {
+        line: lineNum,
+        section: currentSection,
+        lines: [rawLine],
+      };
     }
   }
 
-  if (sections.length === 0) {
+  flushEntry();
+
+  const validReleaseSections = sections.filter(
+    (s) => s.version && !s.isUnreleased,
+  );
+  if (validReleaseSections.length === 0) {
     errors.push({
       line: 1,
       message:
@@ -200,7 +321,7 @@ function parseChangelog(content) {
     });
   }
 
-  return { sections, errors };
+  return { sections, preambleEntries, errors };
 }
 
 function isInternalPath(filePath) {
@@ -226,6 +347,53 @@ function isUserFacingPath(filePath) {
   );
 }
 
+function diffSectionEntries(headParsed, baseParsed) {
+  const baseBySection = new Map();
+  for (const section of baseParsed.sections) {
+    if (!section.version) continue;
+    const counts = new Map();
+    for (const entry of section.entries) {
+      counts.set(entry.normalized, (counts.get(entry.normalized) || 0) + 1);
+    }
+    baseBySection.set(section.version, counts);
+  }
+
+  const basePreambleCounts = new Map();
+  for (const entry of baseParsed.preambleEntries) {
+    basePreambleCounts.set(
+      entry.normalized,
+      (basePreambleCounts.get(entry.normalized) || 0) + 1,
+    );
+  }
+
+  const addedOrChanged = [];
+
+  for (const entry of headParsed.preambleEntries) {
+    const remaining = basePreambleCounts.get(entry.normalized) || 0;
+    if (remaining > 0) {
+      basePreambleCounts.set(entry.normalized, remaining - 1);
+    } else {
+      addedOrChanged.push(entry);
+    }
+  }
+
+  for (const section of headParsed.sections) {
+    const baseCounts = section.version
+      ? baseBySection.get(section.version)
+      : null;
+    for (const entry of section.entries) {
+      const remaining = baseCounts ? baseCounts.get(entry.normalized) || 0 : 0;
+      if (remaining > 0) {
+        baseCounts.set(entry.normalized, remaining - 1);
+      } else {
+        addedOrChanged.push(entry);
+      }
+    }
+  }
+
+  return addedOrChanged;
+}
+
 function evaluateChangelogPolicy(options) {
   const {
     headChangelog,
@@ -238,6 +406,13 @@ function evaluateChangelogPolicy(options) {
 
   const errors = [];
   const warnings = [];
+
+  if (typeof headVersion !== "string" || headVersion.trim().length === 0) {
+    errors.push({
+      line: 1,
+      message: "package.json version is missing or empty.",
+    });
+  }
 
   if (typeof headChangelog !== "string" || headChangelog.trim().length === 0) {
     errors.push({
@@ -256,12 +431,7 @@ function evaluateChangelogPolicy(options) {
   const versionSet = new Set(validReleaseSections.map((s) => s.version));
 
   if (releaseMode) {
-    if (!headVersion) {
-      errors.push({
-        line: 1,
-        message: "package.json version is empty.",
-      });
-    } else if (headParsed.sections.length > 0) {
+    if (headVersion && headParsed.sections.length > 0) {
       const top = headParsed.sections[0];
       if (top.isUnreleased || top.version !== headVersion) {
         errors.push({
@@ -285,15 +455,14 @@ function evaluateChangelogPolicy(options) {
     const releaseSection = validReleaseSections.find(
       (s) => s.version === headVersion,
     );
-    entriesToScan = releaseSection ? releaseSection.entries : [];
+    // Scan preamble text plus the release section so forbidden phrases cannot hide above the top heading.
+    entriesToScan = [
+      ...headParsed.preambleEntries,
+      ...(releaseSection ? releaseSection.entries : []),
+    ];
   } else if (typeof baseChangelog === "string") {
     const baseParsed = parseChangelog(baseChangelog);
-    const baseNormalized = new Set(
-      baseParsed.sections.flatMap((s) => s.entries.map((e) => e.normalized)),
-    );
-    entriesToScan = headParsed.sections
-      .flatMap((s) => s.entries)
-      .filter((e) => e.normalized.length > 0 && !baseNormalized.has(e.normalized));
+    entriesToScan = diffSectionEntries(headParsed, baseParsed);
 
     // Soft warning: removed entire historical version sections.
     const removedVersions = baseParsed.sections
@@ -306,7 +475,10 @@ function evaluateChangelogPolicy(options) {
       });
     }
   } else {
-    entriesToScan = headParsed.sections.flatMap((s) => s.entries);
+    entriesToScan = [
+      ...headParsed.preambleEntries,
+      ...headParsed.sections.flatMap((s) => s.entries),
+    ];
   }
 
   for (const entry of entriesToScan) {
@@ -361,26 +533,21 @@ function evaluateChangelogPolicy(options) {
   return { errors, warnings };
 }
 
-function runGit(args) {
+function runGit(args, cwd = ROOT_DIR) {
   const result = childProcess.spawnSync("git", args, {
-    cwd: ROOT_DIR,
+    cwd,
     encoding: "utf8",
   });
-  if (result.error || result.status !== 0) {
-    return null;
-  }
-  return result.stdout.trim();
+  return {
+    ok: !result.error && result.status === 0,
+    stdout: result.stdout || "",
+    stderr: result.stderr || (result.error ? result.error.message : ""),
+  };
 }
 
-function readGitFile(ref, filePath) {
-  const result = childProcess.spawnSync("git", ["show", `${ref}:${filePath}`], {
-    cwd: ROOT_DIR,
-    encoding: "utf8",
-  });
-  if (result.error || result.status !== 0) {
-    return null;
-  }
-  return result.stdout;
+function readGitFile(ref, filePath, cwd = ROOT_DIR) {
+  const res = runGit(["show", `${ref}:${filePath}`], cwd);
+  return res.ok ? res.stdout : null;
 }
 
 function escapeAnnotation(text) {
@@ -395,6 +562,7 @@ function parseCliArgs(argv) {
     releaseMode: false,
     baseRef: null,
     headRef: null,
+    cwd: ROOT_DIR,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -404,9 +572,11 @@ function parseCliArgs(argv) {
       opts.baseRef = argv[++i];
     } else if (arg === "--head" && i + 1 < argv.length) {
       opts.headRef = argv[++i];
+    } else if (arg === "--cwd" && i + 1 < argv.length) {
+      opts.cwd = path.resolve(argv[++i]);
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/check-changelog.js [--release] [--base <ref>] [--head <ref>]",
+        "Usage: node scripts/check-changelog.js [--release] [--base <ref>] [--head <ref>] [--cwd <dir>]",
       );
       process.exit(0);
     }
@@ -414,43 +584,56 @@ function parseCliArgs(argv) {
   return opts;
 }
 
-function resolveDiffRefs(cliOpts) {
+function resolveDiffMode(cliOpts, env = process.env) {
   if (cliOpts.releaseMode) {
-    return { baseRef: null, headRef: null };
+    return { mode: "release", baseRef: null, headRef: null, requireDiff: false };
   }
   if (cliOpts.baseRef) {
-    return { baseRef: cliOpts.baseRef, headRef: cliOpts.headRef || "HEAD" };
-  }
-
-  const eventName = process.env.GITHUB_EVENT_NAME || "";
-  if (
-    eventName === "pull_request" &&
-    process.env.PR_BASE_SHA &&
-    process.env.PR_HEAD_SHA
-  ) {
-    const mergeBase = runGit([
-      "merge-base",
-      process.env.PR_BASE_SHA,
-      process.env.PR_HEAD_SHA,
-    ]);
     return {
-      baseRef: mergeBase || process.env.PR_BASE_SHA,
-      headRef: process.env.PR_HEAD_SHA,
+      mode: "diff",
+      baseRef: cliOpts.baseRef,
+      headRef: cliOpts.headRef || "HEAD",
+      requireDiff: true,
     };
   }
 
-  if (
-    eventName === "push" &&
-    process.env.PUSH_BEFORE_SHA &&
-    !/^0+$/.test(process.env.PUSH_BEFORE_SHA)
-  ) {
+  const eventName = env.GITHUB_EVENT_NAME || "";
+  if (eventName === "pull_request") {
+    if (!env.PR_BASE_SHA || !env.PR_HEAD_SHA) {
+      throw new Error(
+        "pull_request event requires PR_BASE_SHA and PR_HEAD_SHA environment variables.",
+      );
+    }
+    const mb = runGit(
+      ["merge-base", env.PR_BASE_SHA, env.PR_HEAD_SHA],
+      cliOpts.cwd,
+    );
+    if (!mb.ok || !mb.stdout.trim()) {
+      throw new Error(
+        `Unable to compute git merge-base for PR (${env.PR_BASE_SHA}..${env.PR_HEAD_SHA}). Ensure actions/checkout uses fetch-depth: 0.`,
+      );
+    }
     return {
-      baseRef: process.env.PUSH_BEFORE_SHA,
-      headRef: process.env.PUSH_AFTER_SHA || "HEAD",
+      mode: "diff",
+      baseRef: mb.stdout.trim(),
+      headRef: env.PR_HEAD_SHA,
+      requireDiff: true,
     };
   }
 
-  return { baseRef: null, headRef: null };
+  if (eventName === "push") {
+    if (!env.PUSH_BEFORE_SHA || /^0+$/.test(env.PUSH_BEFORE_SHA)) {
+      return { mode: "full", baseRef: null, headRef: null, requireDiff: false };
+    }
+    return {
+      mode: "diff",
+      baseRef: env.PUSH_BEFORE_SHA,
+      headRef: env.PUSH_AFTER_SHA || "HEAD",
+      requireDiff: true,
+    };
+  }
+
+  return { mode: "full", baseRef: null, headRef: cliOpts.headRef, requireDiff: false };
 }
 
 function writeStepSummary(result, context) {
@@ -460,7 +643,7 @@ function writeStepSummary(result, context) {
   const lines = [
     "### CHANGELOG Policy Check",
     "",
-    `- **Mode**: \`${context.releaseMode ? "release" : context.baseRef ? "diff" : "full"}\``,
+    `- **Mode**: \`${context.mode}\``,
     `- **Errors**: ${result.errors.length}`,
     `- **Warnings**: ${result.warnings.length}`,
     "",
@@ -492,46 +675,108 @@ function writeStepSummary(result, context) {
 
 function main() {
   const cliOpts = parseCliArgs(process.argv.slice(2));
-  const { baseRef, headRef } = resolveDiffRefs(cliOpts);
+  const cwd = cliOpts.cwd;
 
-  const changelogPath = path.join(ROOT_DIR, CHANGELOG_FILE);
-  const headChangelog = fs.existsSync(changelogPath)
-    ? fs.readFileSync(changelogPath, "utf8")
-    : null;
+  let diffCtx;
+  try {
+    diffCtx = resolveDiffMode(cliOpts, process.env);
+  } catch (err) {
+    console.error(`::error::${escapeAnnotation(err.message)}`);
+    process.exit(1);
+  }
 
-  const pkgPath = path.join(ROOT_DIR, PACKAGE_JSON_FILE);
-  const headPkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-  const headVersion =
-    typeof headPkg.version === "string" ? headPkg.version.trim() : "";
+  const { mode, baseRef, headRef, requireDiff } = diffCtx;
+
+  if (requireDiff) {
+    const verifyBase = runGit(["rev-parse", "--verify", `${baseRef}^{commit}`], cwd);
+    if (!verifyBase.ok) {
+      console.error(
+        `::error::Base commit '${baseRef}' could not be resolved in git history.`,
+      );
+      process.exit(1);
+    }
+    const verifyHead = runGit(["rev-parse", "--verify", `${headRef}^{commit}`], cwd);
+    if (!verifyHead.ok) {
+      console.error(
+        `::error::Head commit '${headRef}' could not be resolved in git history.`,
+      );
+      process.exit(1);
+    }
+  }
+
+  // When a specific headRef is used (PR/push/--head), read files from that exact git commit
+  // rather than the working tree (which on pull_request is a synthetic merge commit).
+  let headChangelog = null;
+  let headPkgRaw = null;
+  if (headRef) {
+    headChangelog = readGitFile(headRef, CHANGELOG_FILE, cwd);
+    headPkgRaw = readGitFile(headRef, PACKAGE_JSON_FILE, cwd);
+    if (headPkgRaw === null) {
+      console.error(
+        `::error::Unable to read ${PACKAGE_JSON_FILE} from commit '${headRef}'.`,
+      );
+      process.exit(1);
+    }
+  } else {
+    const changelogPath = path.join(cwd, CHANGELOG_FILE);
+    headChangelog = fs.existsSync(changelogPath)
+      ? fs.readFileSync(changelogPath, "utf8")
+      : null;
+    const pkgPath = path.join(cwd, PACKAGE_JSON_FILE);
+    if (!fs.existsSync(pkgPath)) {
+      console.error(`::error::${PACKAGE_JSON_FILE} not found in ${cwd}.`);
+      process.exit(1);
+    }
+    headPkgRaw = fs.readFileSync(pkgPath, "utf8");
+  }
+
+  let headVersion = "";
+  try {
+    const headPkg = JSON.parse(headPkgRaw);
+    headVersion =
+      typeof headPkg.version === "string" ? headPkg.version.trim() : "";
+  } catch (err) {
+    console.error(
+      `::error::Failed to parse ${PACKAGE_JSON_FILE}: ${escapeAnnotation(err.message)}`,
+    );
+    process.exit(1);
+  }
 
   let baseChangelog = null;
   let baseVersion = null;
   let changedFiles = null;
 
   if (baseRef) {
-    baseChangelog = readGitFile(baseRef, CHANGELOG_FILE);
-    const basePkgRaw = readGitFile(baseRef, PACKAGE_JSON_FILE);
-    if (basePkgRaw) {
-      try {
-        const parsed = JSON.parse(basePkgRaw);
-        baseVersion =
-          typeof parsed.version === "string" ? parsed.version.trim() : null;
-      } catch {
-        baseVersion = null;
-      }
+    baseChangelog = readGitFile(baseRef, CHANGELOG_FILE, cwd);
+    const basePkgRaw = readGitFile(baseRef, PACKAGE_JSON_FILE, cwd);
+    if (basePkgRaw === null) {
+      console.error(
+        `::error::Unable to read ${PACKAGE_JSON_FILE} from base commit '${baseRef}'.`,
+      );
+      process.exit(1);
     }
-    const diffOutput = runGit([
-      "diff",
-      "--name-only",
-      baseRef,
-      headRef || "HEAD",
-    ]);
-    if (diffOutput !== null) {
-      changedFiles = diffOutput
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
+    try {
+      const parsed = JSON.parse(basePkgRaw);
+      baseVersion =
+        typeof parsed.version === "string" ? parsed.version.trim() : null;
+    } catch (err) {
+      console.error(
+        `::error::Failed to parse base ${PACKAGE_JSON_FILE}: ${escapeAnnotation(err.message)}`,
+      );
+      process.exit(1);
     }
+
+    const diffRes = runGit(
+      ["diff", "--name-only", "-z", baseRef, headRef || "HEAD"],
+      cwd,
+    );
+    if (!diffRes.ok) {
+      console.error(
+        `::error::git diff failed for ${baseRef}..${headRef || "HEAD"}: ${escapeAnnotation(diffRes.stderr)}`,
+      );
+      process.exit(1);
+    }
+    changedFiles = diffRes.stdout.split("\0").filter(Boolean);
   }
 
   const result = evaluateChangelogPolicy({
@@ -540,7 +785,7 @@ function main() {
     headVersion,
     baseVersion,
     changedFiles,
-    releaseMode: cliOpts.releaseMode,
+    releaseMode: mode === "release",
   });
 
   for (const warn of result.warnings) {
@@ -554,10 +799,7 @@ function main() {
     );
   }
 
-  writeStepSummary(result, {
-    releaseMode: cliOpts.releaseMode,
-    baseRef,
-  });
+  writeStepSummary(result, { mode });
 
   if (result.errors.length > 0) {
     console.error(
@@ -579,6 +821,7 @@ module.exports = {
   evaluateChangelogPolicy,
   isValidCalendarDate,
   maskCaplDomainTerms,
-  normalizeEntryLine,
+  normalizeEntryText,
   parseChangelog,
+  stripMarkdownLinkTargets,
 };
