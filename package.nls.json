@@ -1,6 +1,6 @@
 {
   "extension.name": "CAPL Explorer",
-  "extension.description": "Source browsing and navigation for CAPL (.can/.cin), with 12 symbol categories, comment groups, a symbol tree, the native Outline, and definition and reference lookup.",
+  "extension.description": "Navigate Vector CANoe CAPL files (.can and .cin) in VS Code with a grouped symbol tree, native Outline, Go to Definition, and Find All References.",
   "color.includes.description": "Icon color for Includes",
   "color.variables.description": "Icon color for Variables",
   "color.system.description": "Icon color for System",

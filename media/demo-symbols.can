@@ -1,0 +1,70 @@
+// Fictional CAPL Explorer demo for browsing and navigation in VS Code.
+// Test Control is reserved. This version has no symbols for that category.
+
+includes
+{
+  // Intentionally unresolved. The tree can display the include on its own.
+  #include "imaginary_dial.cin"
+}
+
+variables
+{
+  long demoReading;
+  struct DemoSample
+  {
+    long reading;
+  };
+  enum DemoMode
+  {
+    DemoIdle,
+    DemoActive
+  };
+}
+
+/// <Startup>
+on start
+{
+  demoReading = demoScale(7);
+}
+
+on envVar ImaginaryDial
+{
+  demoReading = demoScale(3);
+}
+
+on message *
+{
+  write("Demo frame observed");
+}
+
+on diagResponse *
+{
+  write("Demo response observed");
+}
+
+OnMapObjectClick()
+{
+  write("Demo map click");
+}
+
+on testContextCompleted
+{
+  write("Demo test context completed");
+}
+
+long demoScale(long reading)
+{
+  return reading * 2;
+}
+
+// long demoPreviousScale(long reading) { return reading; }
+
+export testfunction LogDemoReading()
+{
+  write("Demo reading: %d", demoReading);
+}
+
+testcase CheckDemoDial()
+{
+  LogDemoReading();
+}

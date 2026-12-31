@@ -31,20 +31,26 @@
     "LICENSE*"
   ],
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Visualization"
   ],
   "keywords": [
     "capl",
     "canoe",
     "vector",
+    "vector canoe",
     "automotive",
     "can",
+    "can bus",
     "cin",
+    "capl browser",
+    "capl navigation",
+    "capl test cases",
     "outline",
     "symbol tree",
     "code navigation",
     "go to definition",
-    "references"
+    "find all references"
   ],
   "activationEvents": [
     "onCommand:caplexplorer.markAll",

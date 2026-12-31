@@ -2,20 +2,31 @@
 
 [English](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.md) · **简体中文** · [Deutsch](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.de.md)
 
-CAPL Explorer 是面向 Vector CAPL `.can`、`.cin` 文件的 VS Code 代码浏览与导航扩展。它将当前文件中的 CAPL 符号整理成分类函数树，同时提供原生大纲、定义跳转和引用查询。当前版本为 **1.3.1**。
+在 VS Code 中浏览 Vector CANoe 的 CAPL 源码（`.can` 和 `.cin`）。快速定位事件处理器、从调用跳转到定义，或查看工作区内哪些地方用到了某个函数。
 
-CAPL Explorer 是独立开发的 VS Code 扩展。界面支持英语、简体中文和德语，跟随 VS Code 显示语言。
+[从 Visual Studio Marketplace 安装](https://marketplace.visualstudio.com/items?itemName=shawn-martin.caplexplorer) · 界面支持简体中文、英语和德语
 
-## 主要功能
+## 功能亮点
 
-- 在活动栏提供“CAPL 管理器”视图（可用 VS Code 的“移动视图”功能拖到资源管理器等位置），点击节点即可跳转到代码并居中显示。
-- 将符号按 12 类组织：Include 文件、变量、系统、值对象、CAN、诊断、地图窗口、测试支持、函数、测试函数、测试用例、测试控制。
-- 使用 `/// <分组名>` 为函数、事件和测试符号建立二级分组（尖括号 `<` 和 `>` 为必需的字面语法，例如 `/// <Demo>`）；支持单个分类下的分组切换、全部展开/折叠及状态保留。
-- 为 VS Code 原生“大纲”和面包屑按源码顺序提供活动（不含被注释禁用）的 CAPL 符号，并分层展示 `struct` 字段和 `enum` 成员。
-- 识别正常代码和被行注释或块注释禁用的 CAPL 符号，并在函数树及快速搜索中标明“已注释”。
-- 提供 CAPL 定义跳转、全部引用查询、Include 文件打开和当前函数树快速搜索。
-- 根据编辑、保存、文件切换和诊断变化增量刷新；可将编辑器光标同步到所属树节点。
-- 在编辑器左侧和概览标尺显示符号位置标记，并在函数树中汇总 VS Code 错误和警告。
+- **按用途浏览 CAPL 符号。** 在符号树中定位事件处理器、诊断事件、函数和测试用例。在函数、事件或测试符号上方添加 `/// <分组名>`，即可创建二级分组。
+- **跨文件追踪调用。** 在 CAPL 源码及可解析的 Include 中跳转定义、查找所有引用。查询结果在专用面板中按文件归组。
+- **快速掌握代码结构。** 用 VS Code 原生大纲和面包屑查看符号层级，在符号树或快速搜索中找回被注释的符号，并查看符号对应的编辑器错误和警告。
+
+## 快速演示
+
+在 VS Code 中打开 [`demo-symbols.can`](media/demo-symbols.can)，即可浏览这个完全虚构的单文件 CAPL 示例。示例用于源码浏览，其中的 Include 路径和环境变量名是 CANoe 配置占位符。
+
+![CAPL 管理器展示虚构单文件示例中有符号的 11 个分类](media/demo-navigation.png)
+
+1. 打开 **CAPL 管理器**并展开符号树，浏览有符号的 11 个分类。第 12 类 **测试控制**为预留项，当前版本没有可归入的符号。下表列出了全部 12 类。
+2. 打开 **系统 → Startup → on start**。将光标放到 `demoScale` 上，按 **F12** 跳到同一文件中的定义。
+3. 在函数名上按 **Shift+Alt+F12**，查看定义和两处调用。还可以在 CAPL 符号树中搜索被注释的 `demoPreviousScale` 函数。
+
+### VS Code 原生大纲
+
+保持同一个文件打开，在 **资源管理器 → 大纲** 中展开 **变量**，再展开 `DemoSample` 和 `DemoMode`。点击 `DemoActive` 即可跳转到它的声明。
+
+![VS Code 原生大纲展开 DemoSample 的 reading 字段，以及 DemoMode 的 DemoIdle 和 DemoActive 成员](media/demo-outline.png)
 
 ## 符号识别与分类
 
