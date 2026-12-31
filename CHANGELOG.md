@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 - 2026-12-31
+
+- Improve the extension listing and README with a CAPL navigation walkthrough, screenshots, and a sample file.
+
 ## 1.3.1 - 2026-12-31
 
 - Fix duplicate `TreeItem.id` collisions for multiple symbols declared on the same line (e.g., `int a, b;`).
