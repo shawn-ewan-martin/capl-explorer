@@ -556,9 +556,7 @@ export function activate(ctx: vscode.ExtensionContext) {
 
     vscode.commands.registerCommand("caplexplorer.cancelReferenceSearch", () => {
       referenceSearchCancellation?.cancel();
-      referenceSearchCancellation?.dispose();
       definitionSearchCancellation?.cancel();
-      definitionSearchCancellation?.dispose();
     }),
 
     vscode.commands.registerCommand(

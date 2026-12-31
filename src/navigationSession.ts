@@ -69,11 +69,19 @@ export function searchResultInvalidationReason(
     return vscode.l10n.t("CAPL search context no longer matches its snapshot.");
   return undefined;
 }
+function isWithinRoot(filePath: string, root: string): boolean {
+  const normalizedRoot = root.toLowerCase();
+  const prefix = normalizedRoot.endsWith(path.sep)
+    ? normalizedRoot
+    : normalizedRoot + path.sep;
+  return filePath.toLowerCase().startsWith(prefix);
+}
+
 export function notifySearchFileChange(uri: vscode.Uri): void {
   if (!/\.(can|cin)$/i.test(uri.fsPath)) return;
   for (const session of activeSessions) {
     if (
-      uri.fsPath.toLowerCase().startsWith(session.root + path.sep) ||
+      isWithinRoot(uri.fsPath, session.root) ||
       [...session.documents.keys()].some(
         (document) => document.uri.toString() === uri.toString(),
       )
@@ -278,9 +286,7 @@ export async function runNavigationSession<T extends object>(
   const changed = vscode.workspace.onDidChangeTextDocument((event) => {
     if (!event.contentChanges.length) return;
     if (session.settlingDocuments.has(event.document.uri.toString())) return;
-    const inScope = event.document.uri.fsPath
-      .toLowerCase()
-      .startsWith(root + path.sep);
+    const inScope = isWithinRoot(event.document.uri.fsPath, root);
     const lowerName = name.toLowerCase();
     const addsRelevantText = event.contentChanges.some(
       (change) =>

@@ -974,6 +974,162 @@ void activeFn() {}
     } finally {
       Date.now = realDateNow;
     }
+
+    // Regression #1: same-line multiple symbols must produce unique TreeItem ids
+    const sameLineTree = new FunctionTreeProvider();
+    const sameLineDoc = document(
+      "variables {\n  int a, b;\n  int x = 1; int y = 2;\n}\nvoid helper() {}",
+      "same-line-symbols.can",
+    );
+    sameLineTree.update(sameLineDoc, parser.provideDocumentSymbols(sameLineDoc));
+    const sameLineLeaves = sameLineTree.collectAllLeaves();
+    const sameLineVarLeaves = sameLineLeaves.filter(
+      (item) => item.category === "variables",
+    );
+    assert.equal(sameLineVarLeaves.length, 4);
+    assert.equal(
+      new Set(sameLineVarLeaves.map((item) => item.id)).size,
+      4,
+      "同行多变量必须生成互不冲突的 TreeItem.id",
+    );
+    for (const item of sameLineVarLeaves) {
+      assert.equal(sameLineTree.findNodeById(item.id), item);
+      assert.equal(sameLineTree.findEquivalentNode(item), item);
+    }
+    sameLineTree.dispose();
+
+    // Regression #2: switching back to cached doc preserves diagnostics on ::update::N leaves
+    const diagTree = new FunctionTreeProvider();
+    const docABase = document("void keep() {}", "diag-cache-a.can");
+    const docAUpdated = document(
+      "void keep() {}\nvoid addedErr() {\n  bad();\n}",
+      "diag-cache-a.can",
+    );
+    const docB = document("void other() {}", "diag-cache-b.can");
+    const prevDiagFn = vscode.languages.getDiagnostics;
+    let activeDiags = [];
+    vscode.languages.getDiagnostics = (uri) =>
+      uri?.fsPath === docAUpdated.uri.fsPath ? activeDiags : [];
+    try {
+      settings.set("showDiagnostics", true);
+      diagTree.update(docABase, parser.provideDocumentSymbols(docABase), false);
+      activeDiags = [
+        {
+          range: new vscode.Range(2, 2, 2, 7),
+          severity: vscode.DiagnosticSeverity.Error,
+        },
+      ];
+      diagTree.update(
+        docAUpdated,
+        parser.provideDocumentSymbols(docAUpdated),
+        true,
+      );
+      const addedBeforeSwitch = diagTree
+        .collectAllLeaves()
+        .find((item) => item.symbol.name === "addedErr");
+      assert.ok(addedBeforeSwitch);
+      assert.match(addedBeforeSwitch.id, /::update::\d+$/);
+      const decBefore = diagTree.provideFileDecoration(
+        addedBeforeSwitch.resourceUri,
+      );
+      assert.ok(decBefore && decBefore.badge === "1");
+
+      diagTree.rememberCurrentState();
+      diagTree.update(docB, parser.provideDocumentSymbols(docB), true);
+      diagTree.update(
+        docAUpdated,
+        parser.provideDocumentSymbols(docAUpdated),
+        true,
+      );
+      const addedAfterSwitch = diagTree
+        .collectAllLeaves()
+        .find((item) => item.symbol.name === "addedErr");
+      assert.ok(addedAfterSwitch);
+      assert.equal(addedAfterSwitch.id, addedBeforeSwitch.id);
+      const decAfter = diagTree.provideFileDecoration(
+        addedAfterSwitch.resourceUri,
+      );
+      assert.ok(
+        decAfter && decAfter.badge === "1" && decAfter.color,
+        "切回缓存文档后带 ::update::N 的叶子节点必须保留诊断徽标与颜色",
+      );
+    } finally {
+      vscode.languages.getDiagnostics = prevDiagFn;
+      diagTree.dispose();
+    }
+
+    // Regression: switching back to a cached doc modified in the background at the same column
+    const bgTree = new FunctionTreeProvider();
+    const bgDocABefore = document(
+      "variables {\n  int oldSymbol;\n}",
+      "bg-edit-a.can",
+    );
+    const bgDocAAfter = document(
+      "variables {\n  int newSymbol;\n  int oldSymbol;\n}",
+      "bg-edit-a.can",
+    );
+    const bgDocB = document("void peer() {}", "bg-edit-b.can");
+    const prevBgDiagFn = vscode.languages.getDiagnostics;
+    let bgDiags = [];
+    vscode.languages.getDiagnostics = (uri) =>
+      uri?.fsPath === bgDocAAfter.uri.fsPath ? bgDiags : [];
+    try {
+      settings.set("showDiagnostics", true);
+      bgTree.update(
+        bgDocABefore,
+        parser.provideDocumentSymbols(bgDocABefore),
+        false,
+      );
+      const oldInitialId = bgTree
+        .collectAllLeaves()
+        .find((item) => item.symbol.name === "int oldSymbol").id;
+      bgTree.rememberCurrentState();
+      bgTree.update(bgDocB, parser.provideDocumentSymbols(bgDocB), true);
+
+      bgDiags = [
+        {
+          range: new vscode.Range(1, 6, 1, 15),
+          severity: vscode.DiagnosticSeverity.Error,
+        },
+        {
+          range: new vscode.Range(2, 6, 2, 15),
+          severity: vscode.DiagnosticSeverity.Warning,
+        },
+      ];
+      bgTree.update(
+        bgDocAAfter,
+        parser.provideDocumentSymbols(bgDocAAfter),
+        true,
+      );
+      const leaves = bgTree.collectAllLeaves();
+      assert.equal(leaves.length, 2);
+      assert.equal(
+        new Set(leaves.map((item) => item.id)).size,
+        2,
+        "后台插入同列声明后切回缓存文档，所有叶子 ID 必须唯一",
+      );
+      const newLeaf = leaves.find(
+        (item) => item.symbol.name === "int newSymbol",
+      );
+      const oldLeaf = leaves.find(
+        (item) => item.symbol.name === "int oldSymbol",
+      );
+      assert.equal(oldLeaf.id, oldInitialId);
+      assert.notEqual(newLeaf.id, oldLeaf.id);
+      assert.notEqual(
+        newLeaf.resourceUri.toString(),
+        oldLeaf.resourceUri.toString(),
+      );
+      const newDec = bgTree.provideFileDecoration(newLeaf.resourceUri);
+      const oldDec = bgTree.provideFileDecoration(oldLeaf.resourceUri);
+      assert.equal(newDec?.badge, "1");
+      assert.equal(newDec?.tooltip, "Errors: 1");
+      assert.equal(oldDec?.badge, "1");
+      assert.equal(oldDec?.tooltip, "Warnings: 1");
+    } finally {
+      vscode.languages.getDiagnostics = prevBgDiagFn;
+      bgTree.dispose();
+    }
   } finally {
     for (const disposable of subscriptions.reverse()) disposable.dispose();
     for (const emitter of Object.values(events)) emitter.dispose();

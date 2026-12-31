@@ -100,6 +100,43 @@ module.exports = async function ({
       "重复查询复用完整结果",
     );
 
+    // Regression #7: comments with ) { in callable signature must not break parameter/local parsing
+    const commentSigUri = add(
+      "03_TestModule/CommentSig.can",
+      "void commentSig(int a /* ) { */) {\n  int localVar = a;\n  localVar++;\n}",
+    );
+    const commentSigDoc = await vscode.workspace.openTextDocument(commentSigUri);
+    const paramDef = await nav.findDefinition(
+      commentSigDoc,
+      new Position(1, 17),
+      token,
+    );
+    assert.ok(paramDef, "签名注释含 ) { 时参数定义必须可解析");
+    assert.equal(paramDef.range.start.line, 0);
+    assert.equal(paramDef.range.start.character, 20);
+    const localDef = await nav.findDefinition(
+      commentSigDoc,
+      new Position(2, 4),
+      token,
+    );
+    assert.ok(localDef, "签名注释含 ) { 时局部变量定义必须可解析");
+    assert.equal(localDef.range.start.line, 1);
+    assert.equal(localDef.range.start.character, 6);
+
+    // Regression #8: resolveCaplInclude normalizes backslash separators on non-Windows
+    const backslashIncludeUri = add("03_TestModule/sub/common.cin", "void CommonFn() {}");
+    const resolvedBackslash = await resolveCaplInclude(
+      main,
+      "sub\\common.cin",
+      undefined,
+      token,
+    );
+    assert.ok(
+      resolvedBackslash &&
+        resolvedBackslash.fsPath === backslashIncludeUri.fsPath,
+      "Windows 风格反斜杠 #include 路径应在所有平台解析成功",
+    );
+
     const retryCaller = await vscode.workspace.openTextDocument(retryCallerUri);
     const retryPosition = new Position(1, 3);
     const retrySelectedDefinition = new Location(
@@ -852,6 +889,61 @@ module.exports = async function ({
       undefined,
       "查询文档变化时取消，不使用旧定义位置",
     );
+
+    // Regression #5: cancelReferenceSearch must only cancel(), not prematurely dispose()
+    editor.document = document(
+      "void CancelCheck() {}",
+      file("03_TestModule/CancelCheck.can"),
+    );
+    vscode.window.activeTextEditor = editor;
+    editor.selection.active = new Position(0, 6);
+    let releaseCancelCheck;
+    let observedCancelToken;
+    prototype.findDefinitions = async (doc) => ({
+      name: "CancelCheck",
+      candidates: [new Location(doc.uri, new Range(0, 5, 0, 16))],
+    });
+    prototype.findAllReferences = async (_doc, _pos, searchToken) => {
+      observedCancelToken = searchToken;
+      await new Promise((resolve) => {
+        releaseCancelCheck = resolve;
+      });
+      return undefined;
+    };
+    const originalCtsDispose = CancellationTokenSource.prototype.dispose;
+    let ctsDisposeCalls = 0;
+    CancellationTokenSource.prototype.dispose = function () {
+      ctsDisposeCalls++;
+      return originalCtsDispose.call(this);
+    };
+    try {
+      const pendingCancelSearch =
+        commands.get("caplexplorer.findAllReferences")(editor);
+      await waitFor(
+        () => !!releaseCancelCheck,
+        "findAllReferences stub must be invoked before cancelReferenceSearch",
+      );
+      const disposalsBeforeCancel = ctsDisposeCalls;
+      await commands.get("caplexplorer.cancelReferenceSearch")();
+      assert.equal(
+        observedCancelToken.isCancellationRequested,
+        true,
+        "cancelReferenceSearch 必须触发取消令牌",
+      );
+      assert.equal(
+        ctsDisposeCalls,
+        disposalsBeforeCancel,
+        "cancelReferenceSearch 不得在检索结束前提前 dispose() CancellationTokenSource",
+      );
+      releaseCancelCheck();
+      await pendingCancelSearch;
+      assert.ok(
+        ctsDisposeCalls > disposalsBeforeCancel,
+        "CancellationTokenSource 应由 finally 统一释放",
+      );
+    } finally {
+      CancellationTokenSource.prototype.dispose = originalCtsDispose;
+    }
   } finally {
     prototype.findDefinitions = originalDefinitions;
     prototype.findAllReferences = originalReferences;

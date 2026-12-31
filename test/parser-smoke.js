@@ -43,6 +43,14 @@ class Location {
 
 class DocumentSymbol {
   constructor(name, detail, kind, range, selectionRange) {
+    if (
+      selectionRange.start.compareTo(range.start) < 0 ||
+      selectionRange.end.compareTo(range.end) > 0
+    ) {
+      throw new Error(
+        `DocumentSymbol(${name}): range must contain selectionRange`,
+      );
+    }
     this.name = name;
     this.detail = detail;
     this.kind = kind;

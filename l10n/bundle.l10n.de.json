@@ -63,6 +63,7 @@
   "Resolving CAPL definition candidates…": "CAPL-Definitionskandidaten werden ermittelt…",
   "Resolving the definition…": "Definition wird ermittelt…",
   "Result validation failed for an unknown reason": "Ergebnisprüfung aus unbekanntem Grund fehlgeschlagen",
+  "Results may be incomplete": "Ergebnisse sind möglicherweise unvollständig",
   "Scanning calls to CAPL test functions without a source definition…": "Aufrufe von CAPL-Testfunktionen ohne Definition im Quellcode werden gesucht…",
   "Scanning for CAPL references…": "CAPL-Verweise werden gesucht…",
   "Search cancellation requested.": "Abbruch der Suche angefordert.",

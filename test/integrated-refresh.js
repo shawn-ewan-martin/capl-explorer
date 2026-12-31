@@ -10,9 +10,11 @@ const {
   openSearchDocument,
   trackSearchDocument,
   recordSearchFailure,
+  notifySearchFileChange,
   NavigationInvalidatedError,
   isSearchResultCurrent,
 } = require("../out/navigationSession");
+const { IncrementalCaplSyntaxTree } = require("../out/incrementalSyntaxTree");
 
 module.exports = async ({
   vscode,
@@ -510,6 +512,245 @@ module.exports = async ({
     true,
     "read failures must stay distinguishable from complete empty results",
   );
+
+  // Regression #3: declaration on same line as multi-line block comment end
+  const blockEndDoc = document(
+    "/* 多行注释\n   结束 */ void afterComment() {\n  int x = 1;\n}\n/* another\n   end */ on start {\n  afterComment();\n}",
+    "block-comment-end.can",
+  );
+  const blockEndSymbols = parser.provideDocumentSymbols(blockEndDoc);
+  const afterCommentSym = blockEndSymbols.find((s) => s.name === "afterComment");
+  const afterCommentEvent = blockEndSymbols.find((s) => s.name === "on start");
+  assert.ok(afterCommentSym, "多行块注释结束行同行函数声明必须被解析");
+  assert.equal(afterCommentSym.range.start.line, 1);
+  assert.equal(afterCommentSym.range.end.line, 3);
+  assert.equal(
+    blockEndDoc
+      .lineAt(afterCommentSym.selectionRange.start.line)
+      .text.slice(
+        afterCommentSym.selectionRange.start.character,
+        afterCommentSym.selectionRange.end.character,
+      ),
+    "afterComment",
+  );
+  assert.ok(afterCommentEvent, "多行块注释结束行同行 on 事件必须被解析");
+  assert.equal(afterCommentEvent.range.start.line, 5);
+  assert.equal(afterCommentEvent.range.end.line, 7);
+
+  // Regression: block comment end followed by variables / includes container with brace on next line
+  const blockContainerDoc = document(
+    '/* multi { comment\n end */ includes\n{\n  #include "a.cin"\n}\n/* multi { comment\n end */ variables\n{\n  int x;\n}',
+    "block-comment-containers.can",
+  );
+  const blockContainerSymbols = parser.provideDocumentSymbols(blockContainerDoc);
+  const incContainer = blockContainerSymbols.find((s) => s.name === "includes");
+  const varContainer = blockContainerSymbols.find((s) => s.name === "variables");
+  assert.ok(incContainer, "块注释结束行后的 includes 容器必须正确构造且不抛错");
+  assert.equal(
+    blockContainerDoc
+      .lineAt(incContainer.selectionRange.start.line)
+      .text.slice(
+        incContainer.selectionRange.start.character,
+        incContainer.selectionRange.end.character,
+      ),
+    "includes",
+  );
+  assert.deepEqual(
+    incContainer.children.map((s) => s.name),
+    ["a"],
+  );
+  assert.ok(varContainer, "块注释结束行后的 variables 容器必须正确构造且不抛错");
+  assert.equal(
+    blockContainerDoc
+      .lineAt(varContainer.selectionRange.start.line)
+      .text.slice(
+        varContainer.selectionRange.start.character,
+        varContainer.selectionRange.end.character,
+      ),
+    "variables",
+  );
+  assert.deepEqual(
+    varContainer.children.map((s) => s.name),
+    ["int x"],
+  );
+
+  // Regression #4: on event with same-named leading block comment must not invert selectionRange
+  const onEventDoc = document(
+    "/* start */ on start {\n}\n/* on timer */ on timer t1 {\n}",
+    "on-event-comment.can",
+  );
+  const onEventSymbols = parser.provideDocumentSymbols(onEventDoc);
+  const onStartSym = onEventSymbols.find((s) => s.name === "on start");
+  const onTimerSym = onEventSymbols.find((s) => s.name === "on timer t1");
+  assert.ok(onStartSym);
+  assert.ok(
+    onStartSym.selectionRange.start.character <=
+      onStartSym.selectionRange.end.character,
+    "on 事件 selectionRange 不能倒置",
+  );
+  assert.equal(
+    onEventDoc
+      .lineAt(0)
+      .text.slice(
+        onStartSym.selectionRange.start.character,
+        onStartSym.selectionRange.end.character,
+      ),
+    "on start",
+  );
+  assert.ok(onTimerSym);
+  assert.equal(
+    onEventDoc
+      .lineAt(2)
+      .text.slice(
+        onTimerSym.selectionRange.start.character,
+        onTimerSym.selectionRange.end.character,
+      ),
+    "on timer t1",
+  );
+
+  // Regression #6: IncrementalCaplSyntaxTree mapPosition single-line replacement preserves range.start.character
+  const incDocBefore = document(
+    "void incTarget() {\n  int x = 1;\n}",
+    "inc-map-position.can",
+  );
+  const incSymbolsBefore = parser.provideDocumentSymbols(incDocBefore);
+  // Attach a child symbol on line 1 after column 6 so single-line edit at (1, 6)-(1, 7) shifts it on the same line
+  incSymbolsBefore[0].children.push(
+    new vscode.DocumentSymbol(
+      "rhs",
+      "",
+      vscode.SymbolKind.Variable,
+      new vscode.Range(1, 10, 1, 11),
+      new vscode.Range(1, 10, 1, 11),
+    ),
+  );
+  const incTree = new IncrementalCaplSyntaxTree(incDocBefore, incSymbolsBefore);
+  const incSymbolsAfter = incTree.apply(
+    [
+      {
+        version: incDocBefore.version + 1,
+        changes: [{ range: new vscode.Range(1, 6, 1, 7), text: "alpha" }],
+      },
+    ],
+    incDocBefore.version + 1,
+    incDocBefore.lineCount,
+  );
+  assert.ok(incSymbolsAfter, "增量语法树应接受函数体内单行编辑");
+  const shiftedRhs = incSymbolsAfter[0].children[0];
+  assert.equal(
+    shiftedRhs.selectionRange.start.character,
+    14,
+    "单行替换后同行后续符号列号必须加上 range.start.character",
+  );
+  assert.equal(shiftedRhs.selectionRange.end.character, 15);
+
+  // Regression #9: incomplete reference search shows "Results may be incomplete" instead of "Location is stale"
+  const incompleteRefTree = new CaplReferenceTreeProvider();
+  incompleteRefTree.setResult({
+    name: "target",
+    incomplete: true,
+    searchedFiles: 1,
+    matches: [
+      {
+        location: new vscode.Location(source.uri, new vscode.Range(0, 5, 0, 11)),
+        lineText: "void target() {}",
+        isDefinition: true,
+      },
+    ],
+  });
+  assert.equal(
+    incompleteRefTree.getChildren()[0].label,
+    "Results may be incomplete",
+    "不完整结果状态节点标题不能误标为 Location is stale",
+  );
+
+  // Regression #10: filesystem root boundary in navigationSession and referenceView
+  const path = require("node:path");
+  const fsRoot = path.parse(process.cwd()).root;
+  const rootDocPath = path.join(fsRoot, "root-main.can");
+  const rootPeerPath = path.join(fsRoot, "root-peer.can");
+  const rootMainDoc = document("void rootTarget() {}", rootDocPath);
+  const rootPeerDoc = document("void rootPeer() {}", rootPeerPath);
+  let rootCancelledByEdit = false;
+  await assert.rejects(
+    runNavigationSession(
+      rootMainDoc,
+      "rootTarget",
+      undefined,
+      async (sessionToken) => {
+        workspaceEvents.onDidChangeTextDocument.fire({
+          document: rootPeerDoc,
+          contentChanges: [
+            { range: new vscode.Range(0, 0, 0, 0), text: "rootTarget();" },
+          ],
+        });
+        rootCancelledByEdit = sessionToken.isCancellationRequested;
+        return { matches: [] };
+      },
+      vscode.Uri.file(fsRoot),
+    ),
+    NavigationInvalidatedError,
+    "根目录下的文件编辑必须触发会话失效",
+  );
+  assert.equal(rootCancelledByEdit, true);
+
+  let rootCancelledByWatcher = false;
+  await assert.rejects(
+    runNavigationSession(
+      rootMainDoc,
+      "rootTarget",
+      undefined,
+      async (sessionToken) => {
+        notifySearchFileChange(vscode.Uri.file(rootPeerPath));
+        rootCancelledByWatcher = sessionToken.isCancellationRequested;
+        return { matches: [] };
+      },
+      vscode.Uri.file(fsRoot),
+    ),
+    NavigationInvalidatedError,
+    "根目录下的文件变更通知必须触发会话失效",
+  );
+  assert.equal(rootCancelledByWatcher, true);
+
+  const rootSessionResult = await runNavigationSession(
+    rootMainDoc,
+    "rootTarget",
+    undefined,
+    async () => ({
+      name: "rootTarget",
+      searchedFiles: 1,
+      matches: [
+        {
+          location: new vscode.Location(
+            rootMainDoc.uri,
+            new vscode.Range(0, 5, 0, 15),
+          ),
+          lineText: "void rootTarget() {}",
+          isDefinition: true,
+        },
+      ],
+    }),
+    vscode.Uri.file(fsRoot),
+  );
+  incompleteRefTree.setResult(rootSessionResult);
+  assert.equal(
+    incompleteRefTree.updateDocument({
+      document: document("void other() { rootTarget(); }", rootPeerPath),
+      contentChanges: [
+        { range: new vscode.Range(0, 0, 0, 0), text: "rootTarget();" },
+      ],
+    }),
+    true,
+    "根目录下的引用结果应对同根目录文档编辑标为过期",
+  );
+  incompleteRefTree.setResult(rootSessionResult);
+  assert.equal(
+    incompleteRefTree.invalidateFiles([vscode.Uri.file(rootPeerPath)]),
+    true,
+    "根目录下的引用结果应对同根目录文件变更标为过期",
+  );
+  incompleteRefTree.dispose();
+
   console.log(
     "Integrated state, diagnostics, references and cancellation tests passed.",
   );

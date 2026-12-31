@@ -2,7 +2,7 @@
 
 [English](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.md) · **简体中文** · [Deutsch](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.de.md)
 
-CAPL Explorer 是面向 Vector CAPL `.can`、`.cin` 文件的 VS Code 代码浏览与导航扩展。它将当前文件中的 CAPL 符号整理成分类函数树，同时提供原生大纲、定义跳转和引用查询。当前版本为 **1.3.0**。
+CAPL Explorer 是面向 Vector CAPL `.can`、`.cin` 文件的 VS Code 代码浏览与导航扩展。它将当前文件中的 CAPL 符号整理成分类函数树，同时提供原生大纲、定义跳转和引用查询。当前版本为 **1.3.1**。
 
 CAPL Explorer 是独立开发的 VS Code 扩展。界面支持英语、简体中文和德语，跟随 VS Code 显示语言。
 
@@ -109,7 +109,7 @@ ext install shawn-martin.caplexplorer
 
 1. 在 VS Code 扩展视图中打开右上角“更多操作”菜单。
 2. 选择“从 VSIX 安装...”。
-3. 选择 `caplexplorer-1.3.0.vsix`，安装后按提示重新加载窗口。
+3. 选择 `caplexplorer-1.3.1.vsix`，安装后按提示重新加载窗口。
 
 扩展要求 VS Code **1.75.0** 或更高版本。
 
@@ -129,6 +129,6 @@ ext install shawn-martin.caplexplorer
 
 ## 许可证与声明
 
-本项目采用 **MIT License** 开源，版权归 **Shawn Martin** 所有，完整条款见 `LICENSE`。
+本项目采用 **MIT License** 开源，版权归 **Shawn Martin** 所有，完整条款见 [LICENSE](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/LICENSE)。
 
 Vector、CANoe 和 CAPL 为 Vector Informatik GmbH 的商标；本项目为独立开源项目，与其无隶属或背书关系。

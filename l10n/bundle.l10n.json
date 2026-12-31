@@ -63,6 +63,7 @@
   "Resolving CAPL definition candidates…": "Resolving CAPL definition candidates…",
   "Resolving the definition…": "Resolving the definition…",
   "Result validation failed for an unknown reason": "Result validation failed for an unknown reason",
+  "Results may be incomplete": "Results may be incomplete",
   "Scanning calls to CAPL test functions without a source definition…": "Scanning calls to CAPL test functions without a source definition…",
   "Scanning for CAPL references…": "Scanning for CAPL references…",
   "Search cancellation requested.": "Search cancellation requested.",

@@ -133,7 +133,7 @@ export class IncludeItem extends vscode.TreeItem {
     problemCount: number,
   ) {
     super(symbol.name, vscode.TreeItemCollapsibleState.None);
-    this.id = `${uri.fsPath}::inc::${symbol.selectionRange.start.line}`;
+    this.id = `${uri.fsPath}::inc::${symbol.selectionRange.start.line}:${symbol.selectionRange.start.character}`;
     this.resourceUri = decorationUri(this.id);
     this.range = symbol.selectionRange;
     const { type } = parseSymbolDetail(symbol.detail);
@@ -211,7 +211,7 @@ export class FunctionItem extends vscode.TreeItem {
     problemCount: number,
   ) {
     super(displayName, vscode.TreeItemCollapsibleState.None);
-    this.id = `${uri.fsPath}::${category}::${group ?? "_"}::${range.start.line}`;
+    this.id = `${uri.fsPath}::${category}::${group ?? "_"}::${range.start.line}:${range.start.character}`;
     this.resourceUri = decorationUri(this.id);
     this.contextValue = "caplexplorer.functionItem";
     this.type = displayDetail;
@@ -652,8 +652,14 @@ export class FunctionTreeProvider
       if (sameKey.length === 1) return sameKey[0];
       return (
         sameKey.find(
+          (leaf) =>
+            leaf.range.start.line === node.range.start.line &&
+            leaf.range.start.character === node.range.start.character,
+        ) ??
+        sameKey.find(
           (leaf) => leaf.range.start.line === node.range.start.line,
-        ) ?? sameKey[0]
+        ) ??
+        sameKey[0]
       );
     }
     return undefined;
@@ -741,6 +747,8 @@ export class FunctionTreeProvider
   }
 
   private restoreDocumentState(state: TreeExpansionState): void {
+    const usedLeafIds = new Set<string>();
+    const unmatchedLeaves: (FunctionItem | IncludeItem)[] = [];
     for (const category of this.categories) {
       const categoryExpanded = state.categories.get(category.category);
       if (categoryExpanded !== undefined)
@@ -754,28 +762,71 @@ export class FunctionTreeProvider
           if (groupExpanded !== undefined) child.syncManualState(groupExpanded);
           const groupId = state.groupIds.get(key);
           if (groupId) child.id = groupId;
-          for (const leaf of child.children)
-            this.restoreLeafId(state.leafIds, leaf);
+          for (const leaf of child.children) {
+            if (this.restoreLeafId(state.leafIds, leaf, usedLeafIds)) continue;
+            unmatchedLeaves.push(leaf);
+          }
         } else if (
           child instanceof FunctionItem ||
           child instanceof IncludeItem
         ) {
-          this.restoreLeafId(state.leafIds, child);
+          if (!this.restoreLeafId(state.leafIds, child, usedLeafIds)) {
+            unmatchedLeaves.push(child);
+          }
         }
       }
       category.updateGroupsContext();
+    }
+    let allocatedUpdateVersion = false;
+    for (const leaf of unmatchedLeaves) {
+      let id = leaf.id ?? "";
+      if (usedLeafIds.has(id)) {
+        if (!allocatedUpdateVersion) {
+          this.updateVersion++;
+          allocatedUpdateVersion = true;
+        }
+        let candidate = `${id}::update::${this.updateVersion}`;
+        while (usedLeafIds.has(candidate)) {
+          this.updateVersion++;
+          candidate = `${id}::update::${this.updateVersion}`;
+        }
+        id = candidate;
+        leaf.id = id;
+        leaf.resourceUri = decorationUri(id);
+      }
+      usedLeafIds.add(id);
+    }
+    this.problemDecorations.clear();
+    for (const category of this.categories) {
+      for (const child of category.children) {
+        if (child instanceof GroupNode) {
+          for (const leaf of child.children) {
+            this.setProblemDecoration(leaf, false);
+          }
+          this.setProblemDecoration(child, true);
+        } else if (
+          child instanceof FunctionItem ||
+          child instanceof IncludeItem
+        ) {
+          this.setProblemDecoration(child, false);
+        }
+      }
+      this.setProblemDecoration(category, true);
     }
   }
 
   private restoreLeafId(
     leafIds: Map<string, string[]>,
     leaf: FunctionItem | IncludeItem,
-  ): void {
+    usedLeafIds: Set<string>,
+  ): boolean {
     const ids = leafIds.get(this.leafStateKey(leaf));
     const id = ids?.shift();
-    if (!id) return;
+    if (!id || usedLeafIds.has(id)) return false;
     leaf.id = id;
     leaf.resourceUri = decorationUri(id);
+    usedLeafIds.add(id);
+    return true;
   }
 
   private restoreRefreshState(previous: CategoryNode[]): FunctionItem[] {
@@ -1254,6 +1305,24 @@ export class FunctionTreeProvider
       catCounts.set(c, (catCounts.get(c) ?? 0) + 1);
     };
 
+    const usedLeafIds = new Set<string>();
+    const ensureUniqueLeafId = (item: FunctionItem | IncludeItem) => {
+      const baseId = item.id ?? "";
+      if (!usedLeafIds.has(baseId)) {
+        usedLeafIds.add(baseId);
+        return;
+      }
+      let suffix = 1;
+      let candidate = `${baseId}::dup::${suffix}`;
+      while (usedLeafIds.has(candidate)) {
+        suffix++;
+        candidate = `${baseId}::dup::${suffix}`;
+      }
+      usedLeafIds.add(candidate);
+      item.id = candidate;
+      item.resourceUri = decorationUri(candidate);
+    };
+
     const makeItem = (entry: CaplSymbolEntry): FunctionItem => {
       const problem = this.problemForRange(entry.symbol.range);
       const item = new FunctionItem(
@@ -1268,6 +1337,7 @@ export class FunctionTreeProvider
         problem.severity,
         problem.count,
       );
+      ensureUniqueLeafId(item);
       this.setProblemDecoration(item, false);
       return item;
     };
@@ -1282,6 +1352,7 @@ export class FunctionTreeProvider
           problem.severity,
           problem.count,
         );
+        ensureUniqueLeafId(item);
         this.setProblemDecoration(item, false);
         catAdd(entry.category, item);
         continue;
@@ -1327,7 +1398,9 @@ export class FunctionTreeProvider
       for (const g of groupBuilders.values()) {
         if (g.category !== c) continue;
         const sortedItems = g.items.sort(
-          (a, b) => a.range.start.line - b.range.start.line,
+          (a, b) =>
+            a.range.start.line - b.range.start.line ||
+            a.range.start.character - b.range.start.character,
         );
         const groupProblem = problemForItems(sortedItems);
         const group = new GroupNode(
@@ -1354,7 +1427,16 @@ export class FunctionTreeProvider
           b instanceof FunctionItem || b instanceof IncludeItem
             ? b.range.start.line
             : 0;
-        return la - lb;
+        if (la !== lb) return la - lb;
+        const ca =
+          a instanceof FunctionItem || a instanceof IncludeItem
+            ? a.range.start.character
+            : 0;
+        const cb =
+          b instanceof FunctionItem || b instanceof IncludeItem
+            ? b.range.start.character
+            : 0;
+        return ca - cb;
       });
 
       const children = [...groups, ...loose] as TopNode[];

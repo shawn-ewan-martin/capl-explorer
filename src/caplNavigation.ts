@@ -1542,16 +1542,23 @@ function declarationsForCallable(
   const cached = callableDeclarations.get(callable);
   if (cached) return cached;
   const mapped = mappedTextForRange(document, callable.range);
-  const brace = mapped.text.indexOf("{");
-  const open = mapped.text.indexOf("(");
-  const close = mapped.text.lastIndexOf(
+  const masked = codeMask(mapped.text);
+  const brace = masked.indexOf("{");
+  const open = masked.indexOf("(");
+  const close = masked.lastIndexOf(
     ")",
-    brace < 0 ? mapped.text.length : brace,
+    brace < 0 ? masked.length : brace,
   );
   const collect = (start: number, end: number, parameters: boolean) => {
     const result = new Map<string, vscode.Location[]>();
     if (start < 0 || end < start) return result;
-    for (const declared of parseDeclaredNames(mapped, start, end, parameters)) {
+    for (const declared of parseDeclaredNames(
+      mapped,
+      start,
+      end,
+      parameters,
+      masked,
+    )) {
       const locations = result.get(declared.name) ?? [];
       locations.push(
         locationFromMappedText(
@@ -1565,7 +1572,7 @@ function declarationsForCallable(
     }
     return result;
   };
-  const end = mapped.text.lastIndexOf("}");
+  const end = masked.lastIndexOf("}");
   const result = {
     parameters: collect(open < 0 ? -1 : open + 1, close, true),
     locals: collect(
@@ -1668,8 +1675,9 @@ function parseDeclaredNames(
   start: number,
   end: number,
   commaSeparatesStatements: boolean,
+  masked?: string,
 ): { name: string; start: number }[] {
-  const code = codeMask(mapped.text);
+  const code = masked ?? codeMask(mapped.text);
   const result: { name: string; start: number }[] = [];
   for (const statement of splitStatements(
     code.slice(start, end),
@@ -1995,9 +2003,13 @@ export async function resolveCaplInclude(
   folder = vscode.workspace.getWorkspaceFolder(document.uri),
   token?: vscode.CancellationToken,
 ): Promise<vscode.Uri | undefined> {
-  const candidates = path.isAbsolute(includePath)
-    ? [includePath]
-    : projectIncludeCandidates(document, includePath, folder);
+  const normalizedIncludePath =
+    process.platform === "win32"
+      ? includePath
+      : includePath.replace(/\\/g, "/");
+  const candidates = path.isAbsolute(normalizedIncludePath)
+    ? [normalizedIncludePath]
+    : projectIncludeCandidates(document, normalizedIncludePath, folder);
   for (const candidate of candidates) {
     if (token?.isCancellationRequested) return undefined;
     const uri = vscode.Uri.file(candidate);

@@ -258,7 +258,10 @@ function mapPosition(
       const lastLine = replacementLines[replacementLines.length - 1];
       return new vscode.Position(
         range.start.line + replacementLines.length - 1,
-        lastLine.length + position.character - range.end.character,
+        (replacementLines.length === 1 ? range.start.character : 0) +
+          lastLine.length +
+          position.character -
+          range.end.character,
       );
     }
     return new vscode.Position(

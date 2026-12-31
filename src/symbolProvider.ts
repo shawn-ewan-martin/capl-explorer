@@ -48,6 +48,7 @@ interface BodyEnd {
   character: number;
   closed: boolean;
   bodyStart?: { line: number; character: number };
+  openBrace?: { line: number; character: number };
 }
 
 const symbolCache = new WeakMap<
@@ -113,7 +114,8 @@ function* scanSymbols(
   while (i < doc.lineCount) {
     yield;
     const scanLine = doc.lineAt(i);
-    const cleaned = stripBlockComments(scanLine.text, inBlockComment);
+    const enteredInBlockComment = inBlockComment;
+    const cleaned = stripBlockComments(scanLine.text, enteredInBlockComment);
     const line = cleaned.text;
     inBlockComment = cleaned.inBlockComment;
 
@@ -122,43 +124,63 @@ function* scanSymbols(
       continue;
     }
 
-    if (/^\s*includes\b/i.test(line)) {
+    const includeBlockMatch = /^\s*(includes)\b/i.exec(line);
+    if (includeBlockMatch) {
       const bodyEnd = yield* findBodyEnd(
         doc,
         i,
         fromComment ? doc.lineCount - 1 : i,
+        enteredInBlockComment,
       );
       const blockEnd = bodyEnd.line;
       const endLine = doc.lineAt(blockEnd);
+      const keywordStart = firstCodeColumn(line);
+      const keywordEnd = keywordStart + includeBlockMatch[1].length;
+      const closeBrace = bodyEnd.closed
+        ? { line: blockEnd, character: bodyEnd.character - 1 }
+        : undefined;
       const incSymbol = new vscode.DocumentSymbol(
         "includes",
         withExtra("includeBlock|", fromComment, null),
         vscode.SymbolKind.File,
         new vscode.Range(
           scanLine.sourceLine,
-          mapCol(scanLine, firstCodeColumn(line)),
+          mapCol(scanLine, keywordStart),
           endLine.sourceLine,
           mapCol(endLine, bodyEnd.character),
         ),
         new vscode.Range(
           scanLine.sourceLine,
-          scanLine.colOffset,
+          mapCol(scanLine, keywordStart),
           scanLine.sourceLine,
-          mapCol(scanLine, line.length),
+          mapCol(scanLine, keywordEnd),
         ),
       );
       for (let j = i; j <= blockEnd; j++) {
         yield;
-        const childLine = normalizeCommentedChildLine(doc.lineAt(j));
-        const contentLine = blockContentLine(childLine.line, j, i, blockEnd);
+        const contentLine = blockContentLine(
+          doc.lineAt(j),
+          j,
+          i,
+          blockEnd,
+          bodyEnd.openBrace,
+          closeBrace,
+        );
         if (!contentLine) continue;
+        const childLine = normalizeCommentedChildLine(contentLine);
         const inc = matchInclude(
-          contentLine,
+          childLine.line,
           fromComment || childLine.commented,
         );
         if (inc) incSymbol.children.push(inc);
       }
-      for (const commentLine of collectBlockCommentLines(doc, i, blockEnd)) {
+      for (const commentLine of collectBlockCommentLines(
+        doc,
+        i,
+        blockEnd,
+        bodyEnd.openBrace,
+        closeBrace,
+      )) {
         const inc = matchInclude(commentLine, true);
         if (inc) incSymbol.children.push(inc);
       }
@@ -166,49 +188,78 @@ function* scanSymbols(
         (a, b) => a.selectionRange.start.line - b.selectionRange.start.line,
       );
       result.push(incSymbol);
+      inBlockComment = bodyEnd.closed
+        ? stripBlockComments(endLine.text.slice(bodyEnd.character), false)
+            .inBlockComment
+        : false;
       i = blockEnd + 1;
       continue;
     }
 
-    if (matchVariablesBlockStart(line)) {
+    const variablesBlockMatch = !isCommentLine(line)
+      ? /^\s*((?:dcl_)?variables)\b/i.exec(line)
+      : null;
+    if (variablesBlockMatch) {
       const bodyEnd = yield* findBodyEnd(
         doc,
         i,
         fromComment ? doc.lineCount - 1 : i,
+        enteredInBlockComment,
       );
       const blockEnd = bodyEnd.line;
       const endLine = doc.lineAt(blockEnd);
+      const keywordStart = firstCodeColumn(line);
+      const keywordEnd = keywordStart + variablesBlockMatch[1].length;
+      const closeBrace = bodyEnd.closed
+        ? { line: blockEnd, character: bodyEnd.character - 1 }
+        : undefined;
       const varSymbol = new vscode.DocumentSymbol(
         "variables",
         withExtra("variableBlock|", fromComment, null),
         vscode.SymbolKind.Variable,
         new vscode.Range(
           scanLine.sourceLine,
-          mapCol(scanLine, firstCodeColumn(line)),
+          mapCol(scanLine, keywordStart),
           endLine.sourceLine,
           mapCol(endLine, bodyEnd.character),
         ),
         new vscode.Range(
           scanLine.sourceLine,
-          scanLine.colOffset,
+          mapCol(scanLine, keywordStart),
           scanLine.sourceLine,
-          mapCol(scanLine, line.length),
+          mapCol(scanLine, keywordEnd),
         ),
       );
-      scanVariablesBlock(doc, i, blockEnd, fromComment).forEach((s) =>
-        varSymbol.children.push(s),
-      );
+      scanVariablesBlock(
+        doc,
+        i,
+        blockEnd,
+        fromComment,
+        bodyEnd.openBrace,
+        closeBrace,
+      ).forEach((s) => varSymbol.children.push(s));
       varSymbol.children.sort(
         (a, b) => a.selectionRange.start.line - b.selectionRange.start.line,
       );
       result.push(varSymbol);
+      inBlockComment = bodyEnd.closed
+        ? stripBlockComments(endLine.text.slice(bodyEnd.character), false)
+            .inBlockComment
+        : false;
       i = blockEnd + 1;
       continue;
     }
 
-    const info = line.trim() ? matchCaplDeclaration(doc, i) : null;
+    const info = line.trim()
+      ? matchCaplDeclaration(doc, i, enteredInBlockComment)
+      : null;
     if (info) {
-      const bodyEnd = yield* findBodyEnd(doc, i, info.headerEndLine);
+      const bodyEnd = yield* findBodyEnd(
+        doc,
+        i,
+        info.headerEndLine,
+        enteredInBlockComment,
+      );
       const endLine = doc.lineAt(bodyEnd.line);
       const nameLine = doc.lineAt(info.nameLine);
       const endCol = Math.min(info.nameEnd, nameLine.text.length);
@@ -239,7 +290,13 @@ function* scanSymbols(
           ),
         ),
       );
-      if (bodyEnd.closed) i = bodyEnd.line;
+      if (bodyEnd.closed) {
+        inBlockComment = stripBlockComments(
+          endLine.text.slice(bodyEnd.character),
+          false,
+        ).inBlockComment;
+        i = bodyEnd.line;
+      }
     }
     i++;
   }
@@ -377,6 +434,8 @@ function collectBlockCommentLines(
   doc: ScanDoc,
   startLine: number,
   endLine: number,
+  openBrace?: { line: number; character: number },
+  closeBrace?: { line: number; character: number },
 ): ScanLine[] {
   const result: ScanLine[] = [];
   let inBlockComment = false;
@@ -386,6 +445,8 @@ function collectBlockCommentLines(
       line,
       startLine,
       endLine,
+      openBrace,
+      closeBrace,
     );
     if (!bounded) continue;
     const text = bounded.text;
@@ -606,8 +667,12 @@ function matchCaplFunction(line: string): boolean {
 function matchCaplDeclaration(
   doc: ScanDoc,
   startLine: number,
+  initialInBlockComment = false,
 ): MatchInfo | null {
-  const first = stripBlockComments(doc.lineAt(startLine).text, false).text;
+  const first = stripBlockComments(
+    doc.lineAt(startLine).text,
+    initialInBlockComment,
+  ).text;
 
   if (!isDeclarationStart(first)) return null;
 
@@ -618,11 +683,14 @@ function matchCaplDeclaration(
   if (eventMatch) {
     const eventPart = eventMatch[1].trim();
 
-    const source = doc.lineAt(startLine).text;
+    const start = firstHeader.search(/\bon\b/i);
 
-    const start = source.search(/\bon\b/i);
+    const nameStart = Math.max(start, 0);
 
-    const eventStart = source.indexOf(eventPart);
+    const eventStart =
+      start >= 0
+        ? firstHeader.indexOf(eventPart, start + 2)
+        : firstHeader.indexOf(eventPart);
 
     return {
       name: `on ${eventPart}`,
@@ -633,12 +701,12 @@ function matchCaplDeclaration(
 
       nameLine: startLine,
 
-      nameStart: Math.max(start, 0),
+      nameStart,
 
       nameEnd:
         eventStart >= 0
           ? eventStart + eventPart.length
-          : Math.max(start, 0) + 2,
+          : nameStart + 2,
 
       headerEndLine: startLine,
 
@@ -650,7 +718,7 @@ function matchCaplDeclaration(
 
   const headerLines: { text: string; line: number }[] = [];
 
-  let inBlockComment = false;
+  let inBlockComment = initialInBlockComment;
 
   let parenDepth = 0;
 
@@ -857,16 +925,13 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function matchVariablesBlockStart(line: string): boolean {
-  if (isCommentLine(line)) return false;
-  return /^\s*(?:dcl_)?variables\b/i.test(line);
-}
-
 function scanVariablesBlock(
   doc: ScanDoc,
   startLine: number,
   endLine: number,
   fromComment: boolean,
+  openBrace?: { line: number; character: number },
+  closeBrace?: { line: number; character: number },
 ): vscode.DocumentSymbol[] {
   const activeLines: ScanLine[] = [];
   const commentedLines: ScanLine[] = [];
@@ -875,21 +940,34 @@ function scanVariablesBlock(
   for (let i = startLine; i <= endLine; i++) {
     const originalLine = doc.lineAt(i);
     let sourceLine: ScanLine | null = originalLine;
-    if (!bodyStarted) {
-      const open = originalLine.text.indexOf("{");
-      if (open < 0) continue;
-      sourceLine = {
-        text: originalLine.text.slice(open + 1),
-        sourceLine: originalLine.sourceLine,
-        sourceText: originalLine.sourceText,
-        colOffset: originalLine.colOffset + open + 1,
-      };
+    if (openBrace) {
+      if (i < openBrace.line) continue;
+      sourceLine = blockContentLine(
+        originalLine,
+        i,
+        startLine,
+        endLine,
+        openBrace,
+        closeBrace,
+      );
       bodyStarted = true;
-    }
-    if (i === endLine) {
-      const close = sourceLine.text.lastIndexOf("}");
-      if (close >= 0)
-        sourceLine = { ...sourceLine, text: sourceLine.text.slice(0, close) };
+    } else {
+      if (!bodyStarted) {
+        const open = originalLine.text.indexOf("{");
+        if (open < 0) continue;
+        sourceLine = {
+          text: originalLine.text.slice(open + 1),
+          sourceLine: originalLine.sourceLine,
+          sourceText: originalLine.sourceText,
+          colOffset: originalLine.colOffset + open + 1,
+        };
+        bodyStarted = true;
+      }
+      if (i === endLine) {
+        const close = sourceLine.text.lastIndexOf("}");
+        if (close >= 0)
+          sourceLine = { ...sourceLine, text: sourceLine.text.slice(0, close) };
+      }
     }
     if (!sourceLine) continue;
     const childLine = normalizeCommentedChildLine(sourceLine);
@@ -906,7 +984,9 @@ function scanVariablesBlock(
       text: stripTrailingLineComment(cleaned.text),
     });
   }
-  commentedLines.push(...collectBlockCommentLines(doc, startLine, endLine));
+  commentedLines.push(
+    ...collectBlockCommentLines(doc, startLine, endLine, openBrace, closeBrace),
+  );
   const activeSymbols = symbolsFromVariableLines(activeLines, fromComment);
   const commentedSymbols = symbolsFromVariableLines(commentedLines, true);
 
@@ -969,16 +1049,32 @@ function blockContentLine(
   line: number,
   startLine: number,
   endLine: number,
+  openBrace?: { line: number; character: number },
+  closeBrace?: { line: number; character: number },
 ): ScanLine | null {
   let text = scanLine.text;
   let colOffset = scanLine.colOffset;
-  if (line === startLine) {
+  let trimStart = 0;
+  if (openBrace) {
+    if (line < openBrace.line) return null;
+    if (line === openBrace.line) {
+      trimStart = openBrace.character + 1;
+      text = text.slice(trimStart);
+      colOffset += trimStart;
+    }
+  } else if (line === startLine) {
     const open = text.indexOf("{");
     if (open < 0) return null;
-    text = text.slice(open + 1);
-    colOffset += open + 1;
+    trimStart = open + 1;
+    text = text.slice(trimStart);
+    colOffset += trimStart;
   }
-  if (line === endLine) {
+  if (closeBrace) {
+    if (line === closeBrace.line) {
+      const close = Math.max(0, closeBrace.character - trimStart);
+      text = text.slice(0, close);
+    }
+  } else if (line === endLine) {
     const close = text.lastIndexOf("}");
     if (close >= 0) text = text.slice(0, close);
   }
@@ -1411,11 +1507,13 @@ function* findBodyEnd(
   doc: ScanDoc,
   startLine: number,
   noBraceFallback: number,
+  initialInBlockComment = false,
 ): Generator<void, BodyEnd> {
   let depth = 0;
   let started = false;
   let bodyStart: { line: number; character: number } | undefined;
-  let inBlockComment = false;
+  let openBrace: { line: number; character: number } | undefined;
+  let inBlockComment = initialInBlockComment;
   for (let i = startLine; i < doc.lineCount; i++) {
     yield;
     const line = doc.lineAt(i).text;
@@ -1454,6 +1552,7 @@ function* findBodyEnd(
         depth++;
         if (!started) {
           const sourceLine = doc.lineAt(i);
+          openBrace = { line: i, character: j };
           bodyStart = {
             line: sourceLine.sourceLine,
             character: mapCol(sourceLine, j + 1),
@@ -1463,11 +1562,23 @@ function* findBodyEnd(
       } else if (ch === "}") {
         depth--;
         if (started && depth === 0)
-          return { line: i, character: j + 1, closed: true, bodyStart };
+          return {
+            line: i,
+            character: j + 1,
+            closed: true,
+            bodyStart,
+            openBrace,
+          };
       }
     }
     if (started && depth <= 0)
-      return { line: i, character: line.length, closed: true, bodyStart };
+      return {
+        line: i,
+        character: line.length,
+        closed: true,
+        bodyStart,
+        openBrace,
+      };
   }
   const line = started
     ? doc.lineCount - 1
@@ -1477,5 +1588,6 @@ function* findBodyEnd(
     character: doc.lineAt(line).text.length,
     closed: false,
     bodyStart,
+    openBrace,
   };
 }

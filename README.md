@@ -2,7 +2,7 @@
 
 **English** · [简体中文](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.zh-CN.md) · [Deutsch](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.de.md)
 
-CAPL Explorer is a VS Code extension for browsing Vector CAPL source files (`.can` and `.cin`). Version **1.3.0** provides a categorized symbol tree, the native VS Code Outline, definition navigation, and reference search.
+CAPL Explorer is a VS Code extension for browsing Vector CAPL source files (`.can` and `.cin`). Version **1.3.1** provides a categorized symbol tree, the native VS Code Outline, definition navigation, and reference search.
 
 CAPL Explorer is an independent extension. Its interface follows the VS Code display language and supports English, Simplified Chinese, and German.
 
@@ -101,7 +101,7 @@ ext install shawn-martin.caplexplorer
 
 ### Local VSIX
 
-In Extensions, open **More Actions**, select **Install from VSIX...**, and choose `caplexplorer-1.3.0.vsix`. Reload if prompted.
+In Extensions, open **More Actions**, select **Install from VSIX...**, and choose `caplexplorer-1.3.1.vsix`. Reload if prompted.
 
 VS Code **1.75.0** or later is required.
 

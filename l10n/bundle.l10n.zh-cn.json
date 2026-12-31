@@ -63,6 +63,7 @@
   "Resolving CAPL definition candidates…": "正在解析 CAPL 定义候选…",
   "Resolving the definition…": "正在解析定义…",
   "Result validation failed for an unknown reason": "未知结果校验失败",
+  "Results may be incomplete": "结果可能不完整",
   "Scanning calls to CAPL test functions without a source definition…": "正在扫描无源码定义的 CAPL 测试函数…",
   "Scanning for CAPL references…": "正在扫描 CAPL 全部引用…",
   "Search cancellation requested.": "查询取消令牌被触发",

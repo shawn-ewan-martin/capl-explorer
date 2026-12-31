@@ -42,8 +42,7 @@ export class CaplReferenceTreeProvider
       (item) => item.uri.toString() === event.document.uri.toString(),
     );
     const inScope =
-      !this.root ||
-      event.document.uri.fsPath.toLowerCase().startsWith(this.root + path.sep);
+      !this.root || isWithinRoot(event.document.uri.fsPath, this.root);
     const hasNameMatch = () => {
       const text = event.document.getText();
       return this.unresolved
@@ -122,7 +121,7 @@ export class CaplReferenceTreeProvider
       this.root &&
       !uris.some(
         (uri) =>
-          uri.fsPath.toLowerCase().startsWith(this.root + path.sep) ||
+          isWithinRoot(uri.fsPath, this.root!) ||
           this.dependencies.has(uri.toString()),
       )
     )
@@ -153,7 +152,10 @@ export class CaplReferenceTreeProvider
       ? vscode.l10n.t("Some files could not be read. Results may be incomplete. Rerun the search.")
       : "";
     this.statusItem = this.stale
-      ? new ReferenceStatusItem(this.staleMessage)
+      ? new ReferenceStatusItem(
+          this.staleMessage,
+          vscode.l10n.t("Results may be incomplete"),
+        )
       : undefined;
     const dependencies = searchResultDependencies(result);
     this.dependencies = new Set(dependencies.files);
@@ -206,8 +208,11 @@ export class CaplReferenceTreeProvider
 }
 
 export class ReferenceStatusItem extends vscode.TreeItem {
-  constructor(message: string) {
-    super(vscode.l10n.t("Location is stale"), vscode.TreeItemCollapsibleState.None);
+  constructor(
+    message: string,
+    label = vscode.l10n.t("Location is stale"),
+  ) {
+    super(label, vscode.TreeItemCollapsibleState.None);
     this.description = vscode.l10n.t("Rerun the search");
     this.tooltip = message;
     this.iconPath = new vscode.ThemeIcon(
@@ -216,6 +221,14 @@ export class ReferenceStatusItem extends vscode.TreeItem {
     );
     this.contextValue = "caplexplorer.referenceStatus";
   }
+}
+
+function isWithinRoot(filePath: string, root: string): boolean {
+  const normalizedRoot = root.toLowerCase();
+  const prefix = normalizedRoot.endsWith(path.sep)
+    ? normalizedRoot
+    : normalizedRoot + path.sep;
+  return filePath.toLowerCase().startsWith(prefix);
 }
 
 export class ReferenceFileItem extends vscode.TreeItem {
