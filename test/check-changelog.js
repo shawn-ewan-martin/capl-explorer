@@ -150,6 +150,21 @@ const SCRIPT_PATH = path.resolve(__dirname, "..", "scripts", "check-changelog.js
     releaseMode: true,
   });
   assert.equal(resWrapped.errors.length, 2);
+
+  const clean = "# Changelog\n\n## 1.3.1 - 2026-12-31\n\n- Enlarge icon.";
+  const forbiddenHeading = "# Switch Marketplace publishing to Trusted Publishing (OIDC)";
+  const headChangelog = `${clean}\n\n${forbiddenHeading}\n`;
+  for (const releaseMode of [false, true]) {
+    const result = evaluateChangelogPolicy({
+      headChangelog,
+      baseChangelog: clean,
+      headVersion: "1.3.1",
+      releaseMode,
+    });
+    assert.equal(result.errors.length, 1);
+    assert.equal(result.errors[0].line, 7);
+    assert.match(result.errors[0].message, /OIDC \/ Trusted Publishing/);
+  }
 }
 
 // 6. Release mode requires top section to match package.json version (not Unreleased or older).

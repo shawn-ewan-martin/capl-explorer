@@ -202,8 +202,8 @@ function parseChangelog(content) {
       continue;
     }
 
-    // Level-1 heading (# Changelog) is allowed as document title; flush any pending entry.
-    if (/^#\s+/.test(trimmed) || trimmed === "#") {
+    // Skip the document title in the preamble.
+    if (!currentSection && trimmed === "# Changelog") {
       flushEntry();
       continue;
     }
@@ -273,13 +273,14 @@ function parseChangelog(content) {
       continue;
     }
 
-    // Level-3+ subheadings (### ...) are visible text and must be checked as standalone entries.
-    if (/^#{3,6}\s+/.test(trimmed)) {
+    // Other headings are visible text and must be checked as standalone entries.
+    if (/^(?:#|#{3,6})\s+/.test(trimmed)) {
       flushEntry();
+      const visible = toVisibleText(trimmed);
       const entryObj = {
         line: lineNum,
-        text: toVisibleText(trimmed),
-        normalized: normalizeEntryText(toVisibleText(trimmed)),
+        text: visible,
+        normalized: normalizeEntryText(visible),
       };
       if (currentSection) {
         currentSection.entries.push(entryObj);
