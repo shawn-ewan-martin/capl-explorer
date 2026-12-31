@@ -2,19 +2,31 @@
 
 [English](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.md) · [简体中文](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.zh-CN.md) · **Deutsch**
 
-CAPL Explorer ist eine VS Code-Erweiterung zum Durchsuchen von Vector CAPL-Quelldateien (`.can` und `.cin`). Version **1.3.1** bietet einen nach Kategorien gegliederten Symbolbaum, die native VS Code-Gliederung sowie Definitionsnavigation und Verweissuche.
+Durchsuchen Sie CAPL-Quellcode für Vector CANoe (`.can` und `.cin`) in VS Code. Finden Sie Ereignisprozeduren, springen Sie von einem Aufruf zur Definition und sehen Sie, wo eine Hilfsfunktion im Arbeitsbereich verwendet wird.
 
-CAPL Explorer wird unabhängig entwickelt. Die Oberfläche folgt der VS Code-Anzeigesprache und unterstützt Englisch, vereinfachtes Chinesisch und Deutsch.
+[Über den Visual Studio Marketplace installieren](https://marketplace.visualstudio.com/items?itemName=shawn-martin.caplexplorer) · Oberfläche auf Deutsch, Englisch und vereinfachtem Chinesisch
 
-## Funktionen
+## Highlights
 
-- Öffnen Sie **CAPL Explorer** in der Aktivitätsleiste. Über die VS Code-Funktion zum Verschieben von Ansichten lässt sich die Ansicht beispielsweise in den Explorer verschieben. Ein Klick auf ein Symbol öffnet und zentriert die zugehörige Quellcodezeile.
-- Durchsuchen Sie Symbole in 12 Kategorien. Mit `/// <Gruppe>` über einer Funktion, einem Ereignis oder einem Testsymbol erstellen Sie eine Untergruppe. Die spitzen Klammern gehören zur Syntax, etwa in `/// <Demo>`. Gruppenordner lassen sich je Kategorie oder über die Steuerelemente der Ansicht ein- und ausklappen.
-- Die native Gliederung und die Breadcrumb-Navigation zeigen aktive CAPL-Symbole in Quellcodereihenfolge. Strukturfelder und Enumerationswerte lassen sich in der Gliederung ausklappen.
-- Die Erweiterung erkennt auch CAPL-Code, der in Zeilen- oder Blockkommentaren deaktiviert wurde. Solche Symbole sind im Symbolbaum und in der Schnellauswahl als **auskommentiert** gekennzeichnet.
-- Springen Sie zu Definitionen, suchen Sie nach Verweisen, öffnen Sie Include-Dateien und filtern Sie den aktuellen Symbolbaum.
-- Änderungen durch Bearbeiten, Speichern, Dateiwechsel und Diagnosen werden inkrementell übernommen. Der Baum kann dem Editorcursor folgen.
-- Symbolpositionen erscheinen am Editorrand und in der Übersichtsleiste. Der Baum zeigt die Anzahl der VS Code-Fehler und -Warnungen sowie Kennzeichnungen für zugehörige Gruppen und Kategorien.
+- **CAPL-Symbole nach Aufgabe finden.** Im Symbolbaum finden Sie Ereignisprozeduren, Diagnoseereignisse, Funktionen und Testfälle. Mit `/// <Gruppe>` über einer Funktion, einem Ereignis oder einem Testsymbol legen Sie eine Untergruppe an.
+- **Aufrufe über Dateigrenzen verfolgen.** Springen Sie in CAPL-Quellcode und auflösbaren Include-Dateien zur Definition oder suchen Sie alle Verweise. Die Ergebnisse erscheinen nach Dateien gruppiert in einer eigenen Ansicht.
+- **Die Codestruktur im Blick behalten.** Verwenden Sie die native Gliederung und die Breadcrumb-Navigation von VS Code. Der Symbolbaum und die Schnellauswahl zeigen auch auskommentierte Symbole. Fehler und Warnungen erscheinen bei den zugehörigen Symbolen.
+
+## Kurzdemo
+
+Öffnen Sie [`demo-symbols.can`](media/demo-symbols.can) in VS Code, um eine einzelne, fiktive CAPL-Datei zu erkunden. Die Datei dient der Quellcode-Navigation. Der Include-Pfad und die Umgebungsvariable sind Platzhalter für eine CANoe-Konfiguration.
+
+![CAPL Explorer zeigt alle 11 Symbolkategorien mit Einträgen in der fiktiven Demodatei](media/demo-navigation.png)
+
+1. Öffnen Sie **CAPL Explorer** und klappen Sie den Symbolbaum auf. Die zwölfte Kategorie **Teststeuerung** ist reserviert und enthält in dieser Version keine Einträge. Die folgende Tabelle listet alle 12 Kategorien auf.
+2. Öffnen Sie **System → Startup → on start**. Setzen Sie den Cursor auf `demoScale` und drücken Sie **F12**, um zur Definition in derselben Datei zu springen.
+3. Drücken Sie **Umschalt+Alt+F12** auf dem Funktionsnamen, um die Definition und beide Aufrufe zu sehen. Im CAPL-Symbolbaum können Sie auch nach der auskommentierten Funktion `demoPreviousScale` suchen.
+
+### Native Gliederung in VS Code
+
+Lassen Sie dieselbe Datei geöffnet und klappen Sie unter **Explorer → Gliederung** zuerst **Variablen** und dann `DemoSample` und `DemoMode` auf. Klicken Sie auf `DemoActive`, um zur Deklaration zu springen.
+
+![Die native VS Code-Gliederung zeigt das Feld reading unter DemoSample und die Werte DemoIdle und DemoActive unter DemoMode](media/demo-outline.png)
 
 ## Symbolkategorien
 

@@ -2,19 +2,31 @@
 
 **English** · [简体中文](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.zh-CN.md) · [Deutsch](https://github.com/shawn-ewan-martin/capl-explorer/blob/main/README.de.md)
 
-CAPL Explorer is a VS Code extension for browsing Vector CAPL source files (`.can` and `.cin`). Version **1.3.1** provides a categorized symbol tree, the native VS Code Outline, definition navigation, and reference search.
+Browse Vector CANoe CAPL source (`.can` and `.cin`) in VS Code. Find an event handler, jump from a call to its definition, or see where a helper is used across your workspace.
 
-CAPL Explorer is an independent extension. Its interface follows the VS Code display language and supports English, Simplified Chinese, and German.
+[Install from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=shawn-martin.caplexplorer) · English, Simplified Chinese, and German UI
 
-## Features
+## Highlights
 
-- Open **CAPL Explorer** from the Activity Bar. Use VS Code's Move View action to place the view elsewhere, such as in Explorer. Click a symbol to jump to it and center its source line.
-- Browse symbols in 12 categories. Add `/// <Group>` above a function, event, or test symbol to create a second-level group. The angle brackets are literal, as in `/// <Demo>`. Expand or collapse the group folders within a category or use the view's bulk controls.
-- Use the native Outline and breadcrumbs to browse active CAPL symbols in source order. Expand structures and enumerations to inspect their fields and members.
-- Find recognized CAPL code disabled by line or block comments. Such symbols are labeled **commented** in the symbol tree and Quick Pick.
-- Go to definitions, search for references, open include files, and filter the current symbol tree.
-- Refresh incrementally when editing, saving, switching files, or when diagnostics change. The tree can follow the editor cursor.
-- View symbol markers in the editor gutter and overview ruler. The tree shows VS Code error and warning counts, with indicators on their categories and groups.
+- **Browse CAPL by purpose.** Use the symbol tree to find event handlers, diagnostic events, functions, and test cases. Add `/// <Group>` above a function, event, or test symbol to create a subgroup.
+- **Follow calls across files.** Use **Go to Definition** and **Find All References** across CAPL source and resolvable includes. Reference results are grouped by file in a dedicated panel.
+- **See the structure at a glance.** Use VS Code's native Outline and breadcrumbs, find symbols in commented-out code from the tree or Quick Pick, and see editor errors and warnings alongside symbols.
+
+## Quick demo
+
+Open [`demo-symbols.can`](media/demo-symbols.can) in VS Code to explore a single, fictional CAPL source file. The example is for source browsing. The include path and environment variable are placeholders for CANoe configuration.
+
+![CAPL Explorer showing all 11 populated symbol categories in the fictional single-file demo](media/demo-navigation.png)
+
+1. Open **CAPL Explorer** and expand the tree to browse all 11 populated categories. The twelfth category, **Test Control**, is reserved and has no entries in this version. The table below lists all 12 categories.
+2. Open **System → Startup → on start**. Place the cursor on `demoScale` and press **F12** to jump to its definition in the same file.
+3. Press **Shift+Alt+F12** on the function name to see its definition and both calls. To find commented-out code, search the CAPL tree for `demoPreviousScale`.
+
+### VS Code Outline
+
+With the same file open, go to **Explorer → Outline** and expand **Variables**, then `DemoSample` and `DemoMode`. Click `DemoActive` to jump to its declaration.
+
+![VS Code Outline showing the reading field under DemoSample and the DemoIdle and DemoActive members under DemoMode](media/demo-outline.png)
 
 ## Symbol categories
 

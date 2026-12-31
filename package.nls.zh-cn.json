@@ -1,6 +1,6 @@
 {
   "extension.name": "CAPL Explorer",
-  "extension.description": "面向 CAPL (.can/.cin) 的独立源码浏览与导航扩展：提供 12 类符号与注释分组、函数树视图、原生大纲、定义跳转和全部引用查询。",
+  "extension.description": "在 VS Code 中浏览 Vector CANoe 的 CAPL 源码（.can 和 .cin），使用分组符号树和原生大纲定位代码、跳转定义并查找所有引用。",
   "color.includes.description": "Include 文件分类的图标颜色",
   "color.variables.description": "变量分类的图标颜色",
   "color.system.description": "系统分类的图标颜色",
